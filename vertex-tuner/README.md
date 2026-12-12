@@ -57,6 +57,7 @@ Note: running it twice on the same feature treats the added points as vertices, 
 
 ## History
 
+- 2026-12-12 v2.9.3 fixed the preview and vertex dragging being off when the map is rotated (#25)
 - 2026-12-12 v2.9.2 log messages are in English
 - 2026-12-12 v2.9.1 points can be moved (Edit > Move only)
 - 2026-12-12 v2.9 Move mode becomes Edit: add and delete vertices, snapping (Off / Visible layers / Same layer); the mode switch is now tabs

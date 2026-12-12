@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.9.2
+// Version: 2.9.3
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -63,6 +63,7 @@
 //                    地物が多いときの重さと、CRS が違うレイヤへのスナップは未確認)
 //   2026-12-12 v2.9.1 ポイントにも使えるようにした(編集の「移動」だけ。ほかはグレー)
 //   2026-12-12 v2.9.2 ログの文を英語の固定文にした(画面の言葉は今までどおり日英)
+//   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //
 // 注意:
 //   - 同じ地物に 2 回かけると、足した点も頂点として扱うため点が増える
@@ -798,23 +799,30 @@ Item {
         previewCanvas.requestPaint();
     }
 
-    // 地図座標 → 画面座標。画面の左上と右下を screenToCoordinate で地図座標にし、
-    // その間を比例で割り当てる(地図の回転は考えない)。点ごとに API を呼ばないので速い。
-    function screenMapper(w, h) {
+    // 地図座標 ⇔ 画面座標。画面の左上・右上・左下を screenToCoordinate で地図座標にし、
+    // その間を一次変換(アフィン)で割り当てる。点ごとに API を呼ばないので速い。
+    // 地図を回転していても合う(v2.9.3、#25。前は左上と右下だけで比例にしていたので、
+    // 回転するとプレビューや頂点のドラッグがずれた)
+    function screenFrame(w, h) {
         var ms = mapCanvas.mapSettings;
         var a = ms.screenToCoordinate(Qt.point(0, 0));
-        var b = ms.screenToCoordinate(Qt.point(w, h));
-        var kx = w / (b.x - a.x), ky = h / (b.y - a.y);
-        return function (q) { return [(q[0] - a.x) * kx, (q[1] - a.y) * ky]; };
+        var b = ms.screenToCoordinate(Qt.point(w, 0));
+        var c = ms.screenToCoordinate(Qt.point(0, h));
+        var ux = (b.x - a.x) / w, uy = (b.y - a.y) / w;    // 画面の x 方向 1px の地図上の向きと長さ
+        var vx = (c.x - a.x) / h, vy = (c.y - a.y) / h;    // 画面の y 方向 1px
+        return { ax: a.x, ay: a.y, ux: ux, uy: uy, vx: vx, vy: vy, det: ux * vy - uy * vx };
     }
-
-    // screenMapper の逆(画面座標 → プロジェクトCRS)。描くときと同じ比例で戻すので、表示とずれない
+    function screenMapper(w, h) {
+        var f = screenFrame(w, h);
+        return function (q) {
+            var dx = q[0] - f.ax, dy = q[1] - f.ay;
+            return [(dx * f.vy - dy * f.vx) / f.det, (f.ux * dy - f.uy * dx) / f.det];
+        };
+    }
+    // screenMapper の逆(画面座標 → プロジェクトCRS)。描くときと同じ変換で戻すので、表示とずれない
     function screenUnmapper(w, h) {
-        var ms = mapCanvas.mapSettings;
-        var a = ms.screenToCoordinate(Qt.point(0, 0));
-        var b = ms.screenToCoordinate(Qt.point(w, h));
-        var kx = (b.x - a.x) / w, ky = (b.y - a.y) / h;
-        return function (sx, sy) { return [a.x + sx * kx, a.y + sy * ky]; };
+        var f = screenFrame(w, h);
+        return function (sx, sy) { return [f.ax + sx * f.ux + sy * f.vx, f.ay + sx * f.uy + sy * f.vy]; };
     }
 
     // ---- 編集モード(v2.8 移動、v2.9 追加・削除・スナップ) ----------
@@ -1097,7 +1105,8 @@ Item {
             var w = mapCanvas.width > 0 ? mapCanvas.width : 100;
             var ms = mapCanvas.mapSettings;
             var a = ms.screenToCoordinate(Qt.point(0, 0)), b = ms.screenToCoordinate(Qt.point(w, 0));
-            return px * Math.abs(b.x - a.x) / w;
+            // 地図が回転していても長さで測る(v2.9.3)
+            return px * Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)) / w;
         } catch (e) { log("px to map units conversion failed: " + e); return 0; }
     }
 
@@ -1185,6 +1194,7 @@ Item {
         ignoreUnknownSignals: true
         function onExtentChanged() { if (plugin.previewOn) previewCanvas.requestPaint(); }
         function onVisibleExtentChanged() { if (plugin.previewOn) previewCanvas.requestPaint(); }
+        function onRotationChanged() { if (plugin.previewOn) previewCanvas.requestPaint(); }
     }
 
     // 移動モードで頂点をつかむ入力欄(v2.8)。containmentMask で頂点の近くだけを
@@ -1362,7 +1372,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.9.2", "Vertex Tuner v2.9.2") +
+                text: tl("頂点調整 v2.9.3", "Vertex Tuner v2.9.3") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1550,6 +1560,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.9.2 loaded");
+        log("Vertex Tuner v2.9.3 loaded");
     }
 }
