@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.9.1
+// Version: 2.9.2
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -61,7 +61,8 @@
 //                    削除は頂点をタップ。スナップ(なし / 表示レイヤ / 同一レイヤ)を追加。
 //                    パネル上部の「挿入・間引き・編集」をタブにした(デバッグ版で追加・削除・スナップ・タブを実機確認。
 //                    地物が多いときの重さと、CRS が違うレイヤへのスナップは未確認)
-//   2026-12-12 v2.9.1 ポイントにも使えるようにした(編集の「移動」だけ。ほかはグレー)。実機未確認
+//   2026-12-12 v2.9.1 ポイントにも使えるようにした(編集の「移動」だけ。ほかはグレー)
+//   2026-12-12 v2.9.2 ログの文を英語の固定文にした(画面の言葉は今までどおり日英)
 //
 // 注意:
 //   - 同じ地物に 2 回かけると、足した点も頂点として扱うため点が増える
@@ -110,7 +111,7 @@ Item {
     function initStore() {
         try {
             store = Qt.createQmlObject("import QtQuick\nimport QtCore\nSettings { category: \"VertexTuner\" }", plugin);
-        } catch (e) { store = null; log("Settings 作成失敗: " + e); }
+        } catch (e) { store = null; log("Settings creation failed: " + e); }
     }
     function getVal(k, def) {
         if (!store) return def;
@@ -477,8 +478,8 @@ Item {
     // 複数選択にしていないと selectedCount は 0 で、focusedFeature も空だった。
     function getSelection() {
         var ff = null;
-        try { ff = iface.findItemByObjectName("featureForm"); } catch (e) { log("featureForm 取得失敗: " + e); }
-        if (!ff) { log("featureForm が見つからない"); return null; }
+        try { ff = iface.findItemByObjectName("featureForm"); } catch (e) { log("featureForm lookup failed: " + e); }
+        if (!ff) { log("featureForm not found"); return null; }
         var model = null, sel = null;
         try { model = ff.model; } catch (e1) {}
         try { sel = ff.selection; } catch (e2) {}
@@ -488,12 +489,12 @@ Item {
                 for (var i = 0; i < model.selectedFeatures.length; i++) list.push(model.selectedFeatures[i]);
                 if (list.length > 0) return { layer: model.selectedLayer, features: list };
             }
-        } catch (e3) { log("selectedFeatures 例外: " + e3); }
+        } catch (e3) { log("selectedFeatures exception: " + e3); }
         // 地物のフォームを開いているときの 1 件(実機未確認)
         try {
             if (sel && sel.focusedLayer && sel.focusedFeature) return { layer: sel.focusedLayer, features: [sel.focusedFeature] };
-        } catch (e4) { log("focusedFeature 例外: " + e4); }
-        log("選択なし: state=" + safe(function () { return ff.state; }) +
+        } catch (e4) { log("focusedFeature exception: " + e4); }
+        log("No selection: state=" + safe(function () { return ff.state; }) +
             " multiSelection=" + safe(function () { return ff.multiSelection; }) +
             " selectedCount=" + safe(function () { return model.selectedCount; }));
         return null;
@@ -520,10 +521,10 @@ Item {
             fm.feature = f;
             var ok = fm.save();
             fm.destroy();
-            if (!ok) log("  save が false");
+            if (!ok) log("  save returned false");
             return ok === true;
         } catch (e) {
-            log("  書き換え例外: " + e);
+            log("  rewrite exception: " + e);
             try { if (fm) fm.destroy(); } catch (e2) {}
             return false;
         }
@@ -550,7 +551,7 @@ Item {
             return;
         }
         var layer = s.layer;
-        log("実行: モード=" + mode + " 丸み=" + roundness + "% 分割=" + n + " 間引き=" + tol + " 最小間隔=" + minSp + " 件数=" + s.features.length +
+        log("Run: mode=" + mode + " roundness=" + roundness + "% divisions=" + n + " thin=" + tol + " minGap=" + minSp + " count=" + s.features.length +
             " layer=" + safe(function () { return layer.name; }) +
             " wkbType=" + safe(function () { return layer.wkbType(); }));
         log("startEditing=" + safe(function () { return layer.startEditing(); }));
@@ -564,12 +565,12 @@ Item {
                     if (!movedSet || !movedSet[i]) continue;   // 動かしていない地物は書き換えない
                     nw = wkt;
                 } else nw = processWkt(wkt, mode, roundness / 100, n, tol, minSp);
-                if (!nw) { skipped++; log("[" + i + "] 対象外の型: " + String(wkt).substring(0, 40)); continue; }
+                if (!nw) { skipped++; log("[" + i + "] unsupported type: " + String(wkt).substring(0, 40)); continue; }
                 if (replaceGeometry(layer, f, nw)) {
                     done++;
-                    log("[" + i + "] id=" + safe(function () { return f.id; }) + " 頂点数 " + countVertices(wkt) + " → " + countVertices(nw));
-                } else { skipped++; log("[" + i + "] 書き換え失敗"); }
-            } catch (e) { skipped++; log("[" + i + "] 例外: " + e); }
+                    log("[" + i + "] id=" + safe(function () { return f.id; }) + " vertices " + countVertices(wkt) + " → " + countVertices(nw));
+                } else { skipped++; log("[" + i + "] rewrite failed"); }
+            } catch (e) { skipped++; log("[" + i + "] exception: " + e); }
         }
         var c = safe(function () { return layer.commitChanges(); });
         log("commitChanges=" + c);
@@ -578,7 +579,7 @@ Item {
             safe(function () { return layer.rollBack(); });
         }
         safe(function () { layer.triggerRepaint(); return true; });
-        log("結果: 成功 " + done + " / 失敗 " + skipped);
+        log("Result: ok " + done + " / failed " + skipped);
         mainWindow.displayToast(tl((mode === "thin" ? "間引き " : mode === "move" ? "編集 " : "曲線化 ") + done + " 件" + (skipped ? "(失敗 " + skipped + ")" : ""),
                                    (mode === "thin" ? "Thinned " : mode === "move" ? "Edited " : "Smoothed ") + done + (skipped ? " (failed " + skipped + ")" : "")));
     }
@@ -659,7 +660,7 @@ Item {
                     return [p.x, p.y];
                 });
             });
-        } catch (e) { log("プレビューのCRS変換に失敗: " + e); return []; }
+        } catch (e) { log("Preview CRS transform failed: " + e); return []; }
     }
 
     function toProjectPt(x, y) {
@@ -681,7 +682,7 @@ Item {
         }
         previewSel = s;
         crsDiffers = safe(function () { return s.layer.crs.authid !== mapCanvas.mapSettings.destinationCrs.authid; }) === true;
-        if (crsDiffers) log("レイヤCRSとプロジェクトCRSが違う: " + safe(function () { return s.layer.crs.authid; }));
+        if (crsDiffers) log("Layer CRS differs from project CRS: " + safe(function () { return s.layer.crs.authid; }));
         // 形はパネルを開いたときに 1 回だけ取り出して解析しておく(スライダーを動かすたびに取ると重い)
         previewGeoms = s.features.map(function (f) { return parseWkt(geomWkt(f)); });
         var op = [];
@@ -690,14 +691,14 @@ Item {
         origGeoms = cloneGeoms(previewGeoms);
         // ポイントは編集の「移動」だけ(挿入・間引き・追加・削除はグレー。v2.9.1)
         pointSel = previewGeoms.length > 0 && previewGeoms.every(function (g) { return g && (g.type === "POINT" || g.type === "MULTIPOINT"); });
-        if (pointSel) { toolMode = "move"; editTool = "move"; log("ポイントなので移動だけ"); }
+        if (pointSel) { toolMode = "move"; editTool = "move"; log("Points: Move only"); }
         editHistory = [];
         dragGroup = -1;
         snapLayerCache = null;
         try {
             rebuildEditIndex();
-            log("編集用の頂点 " + vertexGroups.length + " か所、中間点 " + midpoints.length);
-        } catch (eg) { vertexGroups = []; midpoints = []; log("編集用の頂点の準備に失敗: " + eg); }
+            log("Edit vertices " + vertexGroups.length + ", midpoints " + midpoints.length);
+        } catch (eg) { vertexGroups = []; midpoints = []; log("Preparing edit vertices failed: " + eg); }
         previewOn = true;
         updatePreview();
         return true;
@@ -727,7 +728,7 @@ Item {
         keptPaths = curvePaths;
         previewCanvas.requestPaint();
         var ms = Date.now() - t0;
-        if (ms > 50) log("プレビュー計算 " + ms + "ms");
+        if (ms > 50) log("Preview computed in " + ms + "ms");
     }
 
     // QField は選択中の地物を選択の色で、プラグインの描画より上に描くので、
@@ -741,25 +742,25 @@ Item {
     function dimSelection() {
         try {
             var ff = iface.findItemByObjectName("featureForm");
-            if (!ff || ff.selectionColor === undefined) { log("selectionColor なし"); return; }
+            if (!ff || ff.selectionColor === undefined) { log("No selectionColor"); return; }
             var cur = String(ff.selectionColor);
             if (cur.toLowerCase() === dimColor) {
                 cur = store ? String(store.value("global_origSelColor", "#ff7777")) : "#ff7777";
-                log("選択の色が灰色のまま残っていたので、元の色を " + cur + " とする");
+                log("Selection color was left gray; using " + cur + " as the original");
             } else if (store) {
                 store.setValue("global_origSelColor", cur); store.sync();
             }
             savedSelectionColor = cur;
             ff.selectionColor = dimColor;
-            log("選択の色 " + savedSelectionColor + " → " + ff.selectionColor);
-        } catch (e) { log("選択の色の変更に失敗: " + e); }
+            log("Selection color " + savedSelectionColor + " -> " + ff.selectionColor);
+        } catch (e) { log("Changing selection color failed: " + e); }
     }
     function restoreSelection() {
         if (savedSelectionColor === null) return;
         try {
             var ff = iface.findItemByObjectName("featureForm");
             if (ff) ff.selectionColor = savedSelectionColor;
-        } catch (e) { log("選択の色の復元に失敗: " + e); }
+        } catch (e) { log("Restoring selection color failed: " + e); }
         savedSelectionColor = null;
     }
 
@@ -772,11 +773,11 @@ Item {
             var kids = tunerButton.parent ? tunerButton.parent.children : [];
             for (var i = 0; i < kids.length; i++) {
                 if (typeof kids[i].penSketchToolOff === "function") {
-                    log("Pen Sketch のツールをオフ: " + kids[i].penSketchToolOff("Vertex Tuner"));
+                    log("Pen Sketch tool off: " + kids[i].penSketchToolOff("Vertex Tuner"));
                     return;
                 }
             }
-        } catch (e) { log("Pen Sketch のツールをオフにできなかった: " + e); }
+        } catch (e) { log("Could not turn off the Pen Sketch tool: " + e); }
     }
 
     function stopPreview() {
@@ -836,7 +837,7 @@ Item {
         if (editHistory.length === 0) return;
         previewGeoms = popHistory();
         rebuildEditIndex();
-        log("1つ戻す(残り " + editHistory.length + ")");
+        log("Undo (" + editHistory.length + " left)");
         updatePreview();
     }
     // 開いたときと形が変わった地物の番号 { 番号: true }
@@ -891,7 +892,7 @@ Item {
         pushHistory();
         insertAtMid(m, x, y);
         rebuildEditIndex();
-        log("頂点を追加 " + x + "," + y + "(地物 " + m.segs.length + ")");
+        log("Vertex added " + x + "," + y + " (features " + m.segs.length + ")");
         return groupAt(x, y);
     }
 
@@ -909,15 +910,15 @@ Item {
                 var g = vertexGroups[gi];
                 if (!deleteGroup(g)) {
                     popHistory();
-                    log("削除できない(頂点が少ない) " + g.x + "," + g.y);
+                    log("Cannot delete (too few vertices) " + g.x + "," + g.y);
                     mainWindow.displayToast(tl("これ以上頂点を減らせません", "Cannot remove more vertices"));
                     return;
                 }
                 rebuildEditIndex();
-                log("頂点を削除 " + g.x + "," + g.y + "(" + g.refs.length + " 点)");
+                log("Vertex deleted " + g.x + "," + g.y + " (" + g.refs.length + " points)");
                 updatePreview();
             }
-        } catch (e) { log("タップの処理で例外: " + e); }
+        } catch (e) { log("Tap handling exception: " + e); }
     }
 
     function dragStart(press, pos) {
@@ -928,17 +929,17 @@ Item {
             if (editTool === "add") {
                 var mi = hitMid(press.x, press.y);
                 if (mi < 0) mi = hitMid(pos.x, pos.y);
-                if (mi < 0) { log("ドラッグ開始の位置に中間点がない"); return; }
+                if (mi < 0) { log("No midpoint at drag start"); return; }
                 gi = addAtMid(mi);
                 dragStartXY = null;   // 追加は動かさなくても履歴に残す
             } else {
                 gi = hitVertex(press.x, press.y);
                 if (gi < 0) gi = hitVertex(pos.x, pos.y);
-                if (gi < 0) { log("ドラッグ開始の位置に頂点がない"); return; }
+                if (gi < 0) { log("No vertex at drag start"); return; }
                 pushHistory();
                 dragStartXY = [vertexGroups[gi].x, vertexGroups[gi].y];
             }
-            if (gi < 0) { log("足した頂点が見つからない"); return; }
+            if (gi < 0) { log("Added vertex not found"); return; }
             var g = vertexGroups[gi];
             var s = screenMapper(mapCanvas.width, mapCanvas.height)([g.px, g.py]);
             dragOff = [s[0] - press.x, s[1] - press.y];
@@ -947,7 +948,7 @@ Item {
             dragGroup = gi;
             prepareSnap(gi);
             previewCanvas.requestPaint();
-        } catch (e) { dragGroup = -1; log("ドラッグ開始で例外: " + e); }
+        } catch (e) { dragGroup = -1; log("Drag start exception: " + e); }
     }
     function dragMove(pos) {
         if (dragGroup < 0 || !dragUnmap) return;
@@ -972,13 +973,13 @@ Item {
             g.px = p[0]; g.py = p[1];
             dragMoves++;
             updatePreview();
-        } catch (e) { log("ドラッグ中の例外: " + e); }
+        } catch (e) { log("Drag exception: " + e); }
     }
     function dragEnd() {
         if (dragGroup < 0) return;
         var g = vertexGroups[dragGroup];
         if (dragStartXY && g && g.x === dragStartXY[0] && g.y === dragStartXY[1]) popHistory();   // 動かさなかった
-        else if (g) log("頂点 → " + g.x + "," + g.y + (snapMark ? "(スナップ)" : "") + "(履歴 " + editHistory.length + ")");
+        else if (g) log("Vertex -> " + g.x + "," + g.y + (snapMark ? " (snapped)" : "") + " (history " + editHistory.length + ")");
         dragGroup = -1;
         snapMark = null;
         snapCand = null;
@@ -1024,7 +1025,7 @@ Item {
             ss: ps.map(function (s) { var a = map([s[0], s[1]]), b = map([s[2], s[3]]); return [a[0], a[1], b[0], b[1]]; })
         };
         var ms0 = Date.now() - t0;
-        if (ms0 > 200) log("スナップ先の準備に " + ms0 + "ms(頂点 " + pv.length + " 辺 " + ps.length + ")");
+        if (ms0 > 200) log("Snap targets prepared in " + ms0 + "ms (vertices " + pv.length + ", edges " + ps.length + ")");
     }
     // 選択中でない地物のスナップ先。1: 表示中のベクタレイヤ、2: 編集中のレイヤ
     function loadSnapLayerCands() {
@@ -1034,7 +1035,7 @@ Item {
         var t0 = Date.now();
         var layers = [];
         if (snapMode === 2) layers = [previewSel.layer];
-        else { try { var ls = ms.layers; for (var i = 0; i < ls.length; i++) layers.push(ls[i]); } catch (e) { log("表示レイヤの取得に失敗: " + e); } }
+        else { try { var ls = ms.layers; for (var i = 0; i < ls.length; i++) layers.push(ls[i]); } catch (e) { log("Getting visible layers failed: " + e); } }
         var selIds = {};
         previewSel.features.forEach(function (f) { selIds[safe(function () { return f.id; })] = true; });
         var pc = ms.destinationCrs, pv = [], ps = [], limit = 20000, full = false;
@@ -1056,7 +1057,7 @@ Item {
                     it = LayerUtils.createFeatureIteratorFromExpression(layer, "bbox($geometry, geom_from_wkt('" + wkt + "'))");
                     how = "expr";
                 }
-            } catch (e) { log(name + ": スナップ先の地物を読めない " + e); continue; }
+            } catch (e) { log(name + ": cannot read snap features " + e); continue; }
             var nf = 0, nv0 = pv.length;
             try {
                 while (it.hasNext()) {
@@ -1075,14 +1076,14 @@ Item {
                             if (k + 1 < pts.length) ps.push([pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1]]);
                         }
                     });
-                    if (pv.length > limit) { full = true; log("スナップ先が多いので " + limit + " 点で打ち切り"); break; }
+                    if (pv.length > limit) { full = true; log("Too many snap targets; stopped at " + limit + " points"); break; }
                 }
-            } catch (e2) { log(name + ": スナップ先の読み込み中の例外 " + e2); }
+            } catch (e2) { log(name + ": exception while reading snap features " + e2); }
             try { it.close(); } catch (e3) {}
         }
         snapLayerCache = { key: key, pv: pv, ps: ps };
         var ms1 = Date.now() - t0;
-        if (ms1 > 200) log("スナップ先の読み込みに " + ms1 + "ms(レイヤ " + layers.length + "、頂点 " + pv.length + ")");
+        if (ms1 > 200) log("Snap features read in " + ms1 + "ms (layers " + layers.length + ", vertices " + pv.length + ")");
         return snapLayerCache;
     }
 
@@ -1097,7 +1098,7 @@ Item {
             var ms = mapCanvas.mapSettings;
             var a = ms.screenToCoordinate(Qt.point(0, 0)), b = ms.screenToCoordinate(Qt.point(w, 0));
             return px * Math.abs(b.x - a.x) / w;
-        } catch (e) { log("px から地図単位への変換に失敗: " + e); return 0; }
+        } catch (e) { log("px to map units conversion failed: " + e); return 0; }
     }
 
     Item {
@@ -1115,7 +1116,7 @@ Item {
                 ctx.reset();
                 if (!plugin.previewOn) return;
                 var map;
-                try { map = plugin.screenMapper(width, height); } catch (e) { plugin.log("座標変換に失敗: " + e); return; }
+                try { map = plugin.screenMapper(width, height); } catch (e) { plugin.log("Coordinate transform failed: " + e); return; }
                 function draw(paths, color, lw) {
                     ctx.strokeStyle = color; ctx.lineWidth = lw;
                     ctx.lineJoin = "round"; ctx.lineCap = "round";
@@ -1220,7 +1221,7 @@ Item {
                 else plugin.dragEnd();
             }
             onCentroidChanged: { if (active) plugin.dragMove(centroid.position); }
-            onCanceled: plugin.log("ドラッグが取り消された")
+            onCanceled: plugin.log("Drag canceled")
         }
     }
 
@@ -1361,7 +1362,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.9.1", "Vertex Tuner v2.9.1") +
+                text: tl("頂点調整 v2.9.2", "Vertex Tuner v2.9.2") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1549,6 +1550,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("読み込み完了 v2.9.1");
+        log("Vertex Tuner v2.9.2 loaded");
     }
 }

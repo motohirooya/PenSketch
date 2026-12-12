@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.26
+// Version: 1.27
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -38,6 +38,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-12 v1.27 ログの文を英語の固定文にした(画面の言葉は今までどおり日英)
 //   2026-12-12 v1.26 Vertex Tuner のパネルを開くと、Pen Sketch のツールをオフにする(Vertex Tuner の「移動」を描画用の層が横取りしないように)
 //   2026-12-12 v1.25 ツールがオンのとき、ほかのプラグインのボタン(Vertex Tuner など)もペンで押せるようにした
 //   2026-12-11 v1.24 ライン・ポリゴンに「頂点を置く」描き方。描いている間は 確定・1つ戻る・破棄 のボタンだけにする(#19)
@@ -103,6 +104,11 @@ Item {
   // 指でも描けるか
   property bool fingerAllowed: inputMode === "finger"
 
+  // ログ用の英語名(ログは英語の固定文。v1.27)
+  function modeName(m) {
+    return m === "point" ? "Point" : m === "line" ? "Line" : m === "polygon" ? "Polygon" : m === "select" ? "Select" : "None";
+  }
+  function inputModeName(m) { return m === "finger" ? "finger too" : "pen"; }
   function inputModeLabel(m) {
     return m === "finger" ? tl("指でも描く", "Finger too") : tl("ペンを使用する", "Use a pen");
   }
@@ -142,7 +148,7 @@ Item {
   }
 
   function toast(msg) {
-    try { mainWindow.displayToast(msg); } catch (e) { log("toast失敗: " + e); }
+    try { mainWindow.displayToast(msg); } catch (e) { log("toast failed: " + e); }
   }
 
   // ---- 表示言語(日本語 / 英語) ----
@@ -164,23 +170,23 @@ Item {
     if (lang === langCode) return;
     langCode = lang;
     isJa = lang.toLowerCase().indexOf("ja") === 0;
-    log("表示言語を切り替え: " + (isJa ? "日本語" : "English") + " (" + lang + ")");
+    log("Language changed: " + (isJa ? "Japanese" : "English") + " (" + lang + ")");
   }
 
   function detectLanguage() {
     var cands = [];
-    try { var cl = settings.value("customLanguage", ""); cands.push(["settings.customLanguage", cl]); } catch (e) { log("settings.customLanguage 失敗: " + e); }
+    try { var cl = settings.value("customLanguage", ""); cands.push(["settings.customLanguage", cl]); } catch (e) { log("settings.customLanguage failed: " + e); }
     try { cands.push(["Qt.uiLanguage", Qt.uiLanguage]); } catch (e1) {}
     try { cands.push(["Qt.locale().uiLanguages[0]", Qt.locale().uiLanguages[0]]); } catch (e2) {}
     try { cands.push(["Qt.locale().name", Qt.locale().name]); } catch (e3) {}
     var lang = "";
     for (var i = 0; i < cands.length; i++) {
-      log("言語の候補 " + cands[i][0] + " = " + cands[i][1]);
+      log("Language candidate " + cands[i][0] + " = " + cands[i][1]);
       if (lang === "" && cands[i][1] !== undefined && cands[i][1] !== null && String(cands[i][1]) !== "") lang = String(cands[i][1]);
     }
     isJa = lang.toLowerCase().indexOf("ja") === 0;
     langCode = lang;
-    log("表示言語: " + (isJa ? "日本語" : "English") + " (" + lang + ")");
+    log("Language: " + (isJa ? "Japanese" : "English") + " (" + lang + ")");
   }
 
   function modeLabel(m) {
@@ -305,7 +311,7 @@ Item {
     try {
       var ls = qgisProject.mapLayersByName(name);
       if (ls && ls.length > 0) return ls[0];
-    } catch (e) { log("mapLayersByName 例外: " + e); }
+    } catch (e) { log("mapLayersByName exception: " + e); }
     return null;
   }
 
@@ -354,7 +360,7 @@ Item {
   function allVectorLayers() {
     var tries = [
       ["ProjectUtils.mapLayers", layersFromProjectUtils],
-      ["表示中のレイヤ", layersFromMapSettings]
+      ["mapSettings.layers", layersFromMapSettings]
     ];
     var ls = [];
     for (var t = 0; t < tries.length; t++) {
@@ -362,7 +368,7 @@ Item {
         ls = tries[t][1]();
         if (ls.length > 0) { layerSource = tries[t][0]; break; }
       } catch (e) {
-        if (!sourceLogged) log("レイヤ一覧 " + tries[t][0] + " 失敗: " + e);
+        if (!sourceLogged) log("Layer list " + tries[t][0] + " failed: " + e);
       }
     }
     sourceLogged = true;
@@ -417,7 +423,7 @@ Item {
   function initStore() {
     try {
       store = Qt.createQmlObject("import QtQuick\nimport QtCore\nSettings { category: \"PenSketch\" }", plugin, "store");
-    } catch (e) { log("設定の記憶が使えない: " + e); store = null; }
+    } catch (e) { log("Settings storage unavailable: " + e); store = null; }
   }
 
   function projectKey() {
@@ -439,7 +445,7 @@ Item {
 
   function storeSet(m, k, v) {
     if (!store) return;
-    try { store.setValue(projectKey() + "_" + m + "_" + k, v); } catch (e) { log("setValue 失敗: " + e); }
+    try { store.setValue(projectKey() + "_" + m + "_" + k, v); } catch (e) { log("setValue failed: " + e); }
   }
 
   // 端末ごと(プロジェクトによらない)の値
@@ -450,7 +456,7 @@ Item {
   }
   function storeSetGlobal(k, v) {
     if (!store) return;
-    try { store.setValue("global_" + k, v); store.sync(); } catch (e) { log("setValue 失敗: " + e); }
+    try { store.setValue("global_" + k, v); store.sync(); } catch (e) { log("setValue failed: " + e); }
   }
   function loadGlobal() {
     expanded = storeGetGlobal("expanded", "true") !== "false";
@@ -460,8 +466,8 @@ Item {
     inputModeSet = up === "true" || up === "false";
     showSymbols = storeGetGlobal("showSymbols", "false") === "true";
     inputMode = up === "true" ? "pen" : "finger";
-    log("共通の設定: 入力方法=" + (inputModeSet ? inputModeLabel(inputMode) : "未設定") + "" +
-        " → 指で描く=" + (fingerAllowed ? "可" : "不可") + " / ボタン=" + (expanded ? "開" : "閉"));
+    log("Common settings: input=" + (inputModeSet ? inputModeName(inputMode) : "not set") + "" +
+        " -> finger drawing=" + (fingerAllowed ? "yes" : "no") + " / buttons=" + (expanded ? "expanded" : "collapsed"));
   }
   // 画面が小さいか(短い辺が 600px 未満ならスマートフォンとみなす)
   function isSmallScreen() {
@@ -475,7 +481,7 @@ Item {
   function autoCollapse() {
     if (expanded && isSmallScreen()) {
       expanded = false;   // 記憶はしない(次に開いたときも同じように閉じる)
-      log("画面が小さいので折りたたむ (" + safe(function() { return mainWindow.width + "x" + mainWindow.height; }) + ")");
+      log("Small screen, collapsing (" + safe(function() { return mainWindow.width + "x" + mainWindow.height; }) + ")");
     }
   }
 
@@ -521,10 +527,10 @@ Item {
     }
     cfg.select.target = storeGet("select", "target", "output");
     cfg.select.layer = storeGet("select", "layer", "");
-    log("設定を読み込み(" + pk + "): ポイント=" + (cfg.point.layer || "未選択") + "/" + (cfg.point.field || "種別なし") +
-        " ライン=" + (cfg.line.layer || "未選択") + "/" + (cfg.line.field || "種別なし") + "/" + cfg.line.draw +
-        " ポリゴン=" + (cfg.polygon.layer || "未選択") + "/" + (cfg.polygon.field || "種別なし") + "/" + cfg.polygon.draw +
-        " 範囲選択=" + cfg.select.target + "/" + (cfg.select.layer || "-"));
+    log("Settings loaded (" + pk + "): point=" + (cfg.point.layer || "not selected") + "/" + (cfg.point.field || "no type") +
+        " line=" + (cfg.line.layer || "not selected") + "/" + (cfg.line.field || "no type") + "/" + cfg.line.draw +
+        " polygon=" + (cfg.polygon.layer || "not selected") + "/" + (cfg.polygon.field || "no type") + "/" + cfg.polygon.draw +
+        " select=" + cfg.select.target + "/" + (cfg.select.layer || "-"));
   }
 
   function fieldNames(layer) {
@@ -533,7 +539,7 @@ Item {
       var arr = [];
       for (var k = 0; k < n.length; k++) arr.push(String(n[k]));
       return arr;
-    } catch (e) { log("layer.fields.names 失敗: " + e); }
+    } catch (e) { log("layer.fields.names failed: " + e); }
     return [];
   }
 
@@ -575,11 +581,11 @@ Item {
       try {
         am = Qt.createQmlObject("import QtQuick\nimport org.qfield\nAttributeFormModel { featureModel: FeatureModel {} }", plugin, "formModel");
         formModelObj = am;
-      } catch (e) { log("AttributeFormModel 作成失敗: " + e); return result; }
+      } catch (e) { log("AttributeFormModel creation failed: " + e); return result; }
     }
     try {
       if (am.featureModel.currentLayer !== layer) am.featureModel.currentLayer = layer;
-    } catch (e1) { log("FeatureModel に currentLayer を設定できない: " + e1); return result; }
+    } catch (e1) { log("Cannot set currentLayer on FeatureModel: " + e1); return result; }
 
     var visited = 0;
     function walk(parentIdx, depth) {
@@ -609,13 +615,13 @@ Item {
     }
     walk(null, 0);
     var found = [];
-    for (var f in result) found.push(f + "(" + result[f].length + "件)");
-    log("値マップのあるフィールド(" + safeName(layer) + "): " + (found.length ? found.join(", ") : "なし") + " / 調べた項目=" + visited);
+    for (var f in result) found.push(f + "(" + result[f].length + ")");
+    log("Value-map fields (" + safeName(layer) + "): " + (found.length ? found.join(", ") : "none") + " / checked=" + visited);
     return result;
   }
 
   function safeName(layer) {
-    try { return layer ? layer.name : "なし"; } catch (e) { return "?"; }
+    try { return layer ? layer.name : "none"; } catch (e) { return "?"; }
   }
 
   // ---- モードの切り替え ----
@@ -662,7 +668,7 @@ Item {
   function legendSymbols(layer, field, items) {
     var result = {};
     var tm = legendModel();
-    if (!tm || !layer) { log("シンボル: 凡例のモデルが取れない"); return result; }
+    if (!tm || !layer) { log("Symbols: legend model not available"); return result; }
     var n = 0;
     try { n = tm.rowCount(); } catch (e) { return result; }
     var layerRow = -1, layerLevel = 0, lvlRole = 271;
@@ -676,7 +682,7 @@ Item {
         } catch (e1) {}
       }
     }
-    if (layerRow < 0) { log("シンボル: 凡例にレイヤ " + layer.name + " の行が無い(グループが折りたたまれている?)"); return result; }
+    if (layerRow < 0) { log("Symbols: no legend row for layer " + layer.name + " (group collapsed?)"); return result; }
     try { layerLevel = Number(tm.data(tm.index(layerRow, 0), lvlRole)); } catch (e2) {}
     var labels = {};
     for (var k = 0; k < items.length; k++) { labels[items[k].label] = items[k].value; labels[items[k].value] = items[k].value; }
@@ -700,11 +706,11 @@ Item {
       for (var q = 0; q < exprs.length; q++) vals = vals.concat(valuesFromExpr(exprs[q], field));
       // 式で見つからなければ、凡例の名前が値マップの説明か値と同じなら使う
       if (vals.length === 0 && name !== "" && labels[name] !== undefined) vals.push(labels[name]);
-      if (rows <= 10) log("シンボル行 " + r2 + ": 名前=" + name + " 式=" + exprs.join(" / ").substring(0, 80) + " 画像=" + (img ? "あり" : "なし") + " → 値=" + vals.join(","));
+      if (rows <= 10) log("Symbol row " + r2 + ": name=" + name + " expr=" + exprs.join(" / ").substring(0, 80) + " image=" + (img ? "yes" : "none") + " -> values=" + vals.join(","));
       if (img) for (var w = 0; w < vals.length; w++) if (result[vals[w]] === undefined) { result[vals[w]] = img; found++; }
     }
-    log("シンボル: " + layer.name + " の凡例の行 " + rows + " 件、値に対応した絵 " + found + " 件" +
-        (rows === 0 ? "(凡例でレイヤが折りたたまれていると読めない)" : ""));
+    log("Symbols: " + layer.name + " legend rows " + rows + ", images matched to values " + found + "" +
+        (rows === 0 ? " (cannot read when the layer is collapsed in the legend)" : ""));
     return result;
   }
 
@@ -722,7 +728,7 @@ Item {
       for (var j = 0; j < c.items.length; j++) c.items[j].icon = sym[c.items[j].value] || "";
       // 最後に選んだ種別を復元する
       for (var i = 0; i < c.items.length; i++) if (c.items[i].value === c.typeValue) { c.sel = i; break; }
-      if (c.items.length === 0) log(modeLabel(m) + ": フィールド " + c.field + " の値マップが読めない");
+      if (c.items.length === 0) log(modeName(m) + ": field " + c.field + " value map not readable");
     }
     if (m === mode) syncPalette();
   }
@@ -733,7 +739,7 @@ Item {
   // メッセージは出さない(ボタンの絵が鉛筆に戻るので分かる)。展開中に押したときは、ツールを選んだまま閉じる
   function menuTapped() {
     if (!expanded && mode !== "") {
-      log(modeLabel(mode) + " オフ(展開で解除)");
+      log(modeName(mode) + " off (by expanding)");
       mode = "";
       clearVertices();
       syncPalette();
@@ -745,14 +751,14 @@ Item {
   // ツールがオンだと描画用の層(z 1000)がペンの操作を先に取り、Vertex Tuner の「移動」ができないため。
   // QField の選択は消さない。オンだったかどうかを返す。
   function penSketchToolOff(caller) {
-    var who = caller ? String(caller) : "(不明)";
-    if (mode === "") { log(who + " からツールオフの依頼: もともとオフ"); return false; }
+    var who = caller ? String(caller) : "(unknown)";
+    if (mode === "") { log(who + " asked to turn the tool off: already off"); return false; }
     var was = mode;
     var dropped = pendingVertices.length;
     mode = "";
     clearVertices();
     syncPalette();
-    log(who + " からツールオフの依頼: " + modeLabel(was) + " オフ" + (dropped > 0 ? "(未確定の頂点 " + dropped + " 個を破棄)" : ""));
+    log(who + " asked to turn the tool off: " + modeName(was) + " off" + (dropped > 0 ? " (discarded " + dropped + " unconfirmed vertices)" : ""));
     if (dropped > 0) toast(tl("Pen Sketch の未確定の線を破棄しました", "Pen Sketch: discarded the unfinished shape"));
     return true;
   }
@@ -776,7 +782,7 @@ Item {
     if (mode === m) {
       mode = "";
       syncPalette();
-      log(modeLabel(m) + " オフ");
+      log(modeName(m) + " off");
       toast(modeLabel(m) + tl(" オフ", " off"));
       return;
     }
@@ -792,7 +798,7 @@ Item {
       mode = "select";
       syncPalette();
       if (!isLayerVisible(sl)) toast(tl("注意: 対象レイヤ「" + sl.name + "」は非表示です", "Note: target layer \"" + sl.name + "\" is hidden"));
-      log("範囲選択 オン 対象=" + sl.name + " (" + (cfg.select.target === "output" ? "出力先: " + modeLabel(lastDrawMode) : "選んだレイヤ") + ")");
+      log("Select on, target=" + sl.name + " (" + (cfg.select.target === "output" ? "output: " + modeName(lastDrawMode) : "chosen layer") + ")");
       toast(tl("範囲選択 オン → ", "Select on → ") + sl.name);
       autoCollapse();
       return;
@@ -810,8 +816,8 @@ Item {
     mode = m;
     lastDrawMode = m;
     syncPalette();
-    log(modeLabel(m) + " オン 出力先=" + c.layer + " wkbType=" + safeWkb(layer) +
-        " 種別=" + (c.field === "" ? "(種別なし)" : c.field + " " + c.items.length + "件"));
+    log(modeName(m) + " on, output=" + c.layer + " wkbType=" + safeWkb(layer) +
+        " type=" + (c.field === "" ? "(no type)" : c.field + " " + c.items.length + ""));
     autoCollapse();
     toast(modeLabel(m) + tl(" オン → ", " on → ") + c.layer +
           (c.field === "" ? "" : " / " + c.field + " " + c.items.length + tl("件", " types")) +
@@ -828,7 +834,7 @@ Item {
       cfg[mode].sel = i;
       if (typeItems[i]) { cfg[mode].typeValue = typeItems[i].value; saveCfg(mode); }
     }
-    log("種別選択: " + (typeItems[i] ? typeItems[i].label : i));
+    log("Type chosen: " + (typeItems[i] ? typeItems[i].label : i));
   }
 
   // ツールがオンのときに、ペンで押した位置にあるプラグインのボタン(v1.16)。
@@ -845,7 +851,7 @@ Item {
         var c = kids[k];
         if (btns.indexOf(c) < 0 && typeof c.clicked === "function") btns.push(c);
       }
-    } catch (e) { log("ツールバーのボタン一覧の取得に失敗: " + e); }
+    } catch (e) { log("Getting toolbar buttons failed: " + e); }
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
       if (!b || !b.visible || b.width <= 0) continue;
@@ -883,10 +889,10 @@ Item {
         var rp = GeometryUtils.reprojectPoint(verts[i].pt, pc, lc);
         out.push({ x: rp.x, y: rp.y });
       }
-      log("CRS変換 " + pc.authid + " → " + lc.authid);
+      log("CRS transform " + pc.authid + " → " + lc.authid);
       return out;
     } catch (e) {
-      log("CRS変換に失敗(未変換のまま): " + e);
+      log("CRS transform failed (left untransformed): " + e);
       toast(tl("注意: CRSが違うため位置がずれる可能性があります", "Note: CRS differs, positions may be shifted"));
       return verts;
     }
@@ -906,18 +912,18 @@ Item {
     if (qfStateMachine) return;
     try { qfStateMachine = iface.findItemByObjectName("stateMachine"); } catch (e) {}
     if (qfStateMachine) onQfStateChanged();
-    else log("stateMachine が見つからない(編集モードの表示切り替えなし)");
+    else log("stateMachine not found (no edit-mode graying)");
   }
   function onQfStateChanged() {
     var st = safe(function() { return qfStateMachine.state; });
     var editing = st === "digitize";
     if (editing !== qfEditMode)
-      log("QField のモード: " + st + (editing ? " → ツールのボタンをグレーに" : " → ツールのボタンを戻す"));
+      log("QField mode: " + st + (editing ? " -> tool buttons grayed out" : " -> tool buttons restored"));
     qfEditMode = editing;
     if (editing && mode !== "") {
-      log(modeLabel(mode) + " オフ(編集モード)");
+      log(modeName(mode) + " off (edit mode)");
       if (vertexCount > 0) {
-        log("編集モードのため描きかけの頂点 " + vertexCount + " 個を破棄");
+        log("Edit mode: discarded " + vertexCount + " vertices in progress");
         toast(tl("編集モードのため描きかけを破棄しました", "Unfinished shape discarded: QField switched to edit mode"));
       }
       mode = "";
@@ -960,19 +966,19 @@ Item {
     }
     if (result !== null) qfEditMode = result;
     var probe = found.join(", ");
-    if (probe !== lastEditProbe) { lastEditProbe = probe; log("編集モードの手がかり: " + (probe || "なし") + " → " + result); }
+    if (probe !== lastEditProbe) { lastEditProbe = probe; log("Edit mode hints: " + (probe || "none") + " → " + result); }
     return result;
   }
 
   function saveFeature(layer, wkt) {
     if (qfEditing() === true) {
       toast(tl("QField が編集モードのため追加しません。閲覧モードにしてください", "Not added: QField is in edit mode. Switch to browse mode"));
-      log("編集モードのため追加しない");
+      log("Edit mode: not adding");
       return false;
     }
     var c = cfg[mode];
     var item = (c.field !== "" && selectedIndex >= 0 && selectedIndex < typeItems.length) ? typeItems[selectedIndex] : null;
-    log("保存: " + modeLabel(mode) + " " + layer.name + " 種別=" + (item ? item.label + "(" + item.value + ")" : "なし"));
+    log("Save: " + modeName(mode) + " " + layer.name + " type=" + (item ? item.label + "(" + item.value + ")" : "none"));
     try {
       layer.startEditing();
       var geom = GeometryUtils.createGeometryFromWkt(wkt);
@@ -982,7 +988,7 @@ Item {
         try { fidx = feature.fields.names.indexOf(c.field); } catch (e1) {}
         if (fidx < 0) fidx = fieldNames(layer).indexOf(c.field);
         if (fidx >= 0) feature.setAttribute(fidx, item.value);
-        else log("種別フィールドが見つからない: " + c.field);
+        else log("Type field not found: " + c.field);
       }
       LayerUtils.addFeature(layer, feature);
       var committed = layer.commitChanges();
@@ -997,7 +1003,7 @@ Item {
       try { layer.triggerRepaint(); } catch (e4) {}
       return true;
     } catch (e5) {
-      log("保存処理で例外: " + e5);
+      log("Exception while saving: " + e5);
       toast(tl("保存でエラーが起きました", "An error occurred while saving"));
     }
     return false;
@@ -1005,7 +1011,7 @@ Item {
 
   function screenToMap(pos) {
     try { return mapCanvas.mapSettings.screenToCoordinate(Qt.point(pos.x, pos.y)); }
-    catch (e) { log("screenToCoordinate 例外: " + e); return null; }
+    catch (e) { log("screenToCoordinate exception: " + e); return null; }
   }
 
   // ---- ポイント ----
@@ -1080,7 +1086,7 @@ Item {
       for (var k = 0; k < verts.length; k++) { var q = toScreen(verts[k]); sv.push({ x: q.x, y: q.y }); }
       var hit = findSelfIntersection(sv);
       if (hit) {
-        log("自己交差あり: 辺 " + hit[0] + " と 辺 " + hit[1] + " (頂点数=" + verts.length + ")");
+        log("Self-intersection: edge " + hit[0] + " and edge " + hit[1] + " (vertices=" + verts.length + ")");
         toast(tl("自己交差しているため保存しませんでした", "Not saved: the polygon intersects itself"));
         return false;
       }
@@ -1106,17 +1112,17 @@ Item {
     watchFeatureList();
     addVertex(pos, true);
     vertexCount = pendingVertices.length;
-    log("頂点を置いた: " + vertexCount + " 個目");
+    log("Vertex placed: #" + vertexCount + "");
   }
   function undoVertex() {
     if (pendingVertices.length === 0) return;
     pendingVertices.pop();
     vertexCount = pendingVertices.length;
     previewCanvas.requestPaint();
-    log("1つ戻る: 残り " + vertexCount + " 個");
+    log("Undo: " + vertexCount + " left");
   }
   function discardVertices() {
-    log("破棄: 頂点 " + vertexCount + " 個");
+    log("Discard: " + vertexCount + " vertices");
     clearVertices();
   }
   function commitVertices() {
@@ -1128,10 +1134,10 @@ Item {
     }
     var verts = pendingVertices.slice();
     if (saveShape(verts)) {
-      log("確定: 頂点 " + n + " 個");
+      log("Confirm: " + n + " vertices");
       clearVertices();
     } else {
-      log("確定できなかったので頂点を残す(" + n + " 個)");
+      log("Could not confirm, keeping vertices (" + n + ")");
     }
   }
 
@@ -1162,10 +1168,10 @@ Item {
     // 編集モードでは選択も QField の編集と干渉するので、何もしない(v1.22)
     if (qfEditing() === true) {
       toast(tl("QField が編集モードのため選択しません。閲覧モードにしてください", "Not selected: QField is in edit mode. Switch to browse mode"));
-      log("編集モードのため選択しない");
+      log("Edit mode: not selecting");
       return;
     }
-    if (verts.length < 3) { clearSelection("触れただけ"); return; }
+    if (verts.length < 3) { clearSelection("just a touch"); return; }
     // 画面上で小さすぎる範囲(ペンが軽く触れただけ)は無視する。一覧はそのまま残す
     var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     var sv = [];
@@ -1174,9 +1180,9 @@ Item {
       minY = Math.min(minY, verts[q].sy); maxY = Math.max(maxY, verts[q].sy);
       sv.push({ x: verts[q].sx, y: verts[q].sy });
     }
-    if (maxX - minX < 15 && maxY - minY < 15) { clearSelection("小さい範囲 " + Math.round(maxX - minX) + "x" + Math.round(maxY - minY) + "px"); return; }
+    if (maxX - minX < 15 && maxY - minY < 15) { clearSelection("small area " + Math.round(maxX - minX) + "x" + Math.round(maxY - minY) + "px"); return; }
     var hit = findSelfIntersection(sv);
-    if (hit) log("範囲が自己交差 → make_valid で補正");
+    if (hit) log("Selection area self-intersects -> fixed with make_valid");
     var layer = selectLayer();
     if (!layer) { toast(tl("範囲選択の対象レイヤが見つかりません", "Select target layer not found")); return; }
     var lv = toLayerCrs(verts, layer);
@@ -1192,7 +1198,7 @@ Item {
   function featureFormAndModel() {
     var ff = null, model = null;
     try { ff = iface.findItemByObjectName("featureForm"); model = ff ? ff.model : null; }
-    catch (e) { log("featureForm 取得 例外: " + e); }
+    catch (e) { log("featureForm lookup exception: " + e); }
     return { ff: ff, model: model };
   }
 
@@ -1200,15 +1206,15 @@ Item {
   // 一覧が0件で開いたままだと、次の setFeatures が0件になることがあった(v1.0 の実機)。
   function resetFeatureForm(fm, why) {
     var ff = fm.ff, model = fm.model;
-    log("一覧を閉じる(" + why + "): 前 state=" + safe(function() { return ff.state; }) +
+    log("Closing list (" + why + "): previous state=" + safe(function() { return ff.state; }) +
         " count=" + safe(function() { return model.count; }) +
         " selected=" + safe(function() { return model.selectedCount; }) +
         " multi=" + safe(function() { return ff.multiSelection; }));
-    try { model.clearSelection(); } catch (e1) { log("clearSelection 失敗: " + e1); }
-    try { ff.multiSelection = false; } catch (e2) { log("multiSelection=false 失敗: " + e2); }
-    try { model.clear(); } catch (e3) { log("model.clear 失敗: " + e3); }
-    try { ff.state = "Hidden"; } catch (e4) { log("state=Hidden 失敗: " + e4); }
-    log("一覧を閉じた後: state=" + safe(function() { return ff.state; }) + " count=" + safe(function() { return model.count; }));
+    try { model.clearSelection(); } catch (e1) { log("clearSelection failed: " + e1); }
+    try { ff.multiSelection = false; } catch (e2) { log("multiSelection=false failed: " + e2); }
+    try { model.clear(); } catch (e3) { log("model.clear failed: " + e3); }
+    try { ff.state = "Hidden"; } catch (e4) { log("state=Hidden failed: " + e4); }
+    log("After closing list: state=" + safe(function() { return ff.state; }) + " count=" + safe(function() { return model.count; }));
   }
 
   // ポイントを置いたとき、QField がそのタップで地物の一覧を開く(v1.17 の実機ログ: 置いた直後に
@@ -1231,9 +1237,9 @@ Item {
   function closeOpenedList(st) {
     listWatching = false;
     listWatchTimer.stop();
-    log("ペンのタップで開いた一覧を閉じる(state=" + st + ")");
+    log("Closing the list opened by a pen tap (state=" + st + ")");
     Qt.callLater(function() {
-      resetFeatureForm(featureFormAndModel(), "ペンのタップ");
+      resetFeatureForm(featureFormAndModel(), "pen tap");
       listRecheckTimer.restart();
     });
   }
@@ -1243,7 +1249,7 @@ Item {
     onTriggered: {
       var fm = plugin.featureFormAndModel();
       var st = plugin.safe(function() { return fm.ff.state; });
-      if (fm.ff && st !== "Hidden") plugin.resetFeatureForm(fm, "ペンのタップ・再確認");
+      if (fm.ff && st !== "Hidden") plugin.resetFeatureForm(fm, "pen tap, recheck");
     }
   }
   Connections {
@@ -1262,7 +1268,7 @@ Item {
       // 念のため最後に一度だけ確かめる
       if (!plugin.listWatching) return;
       var st = plugin.safe(function() { return plugin.watchedForm.state; });
-      if (st !== "Hidden") plugin.closeOpenedList(st + " 時間切れで確認");
+      if (st !== "Hidden") plugin.closeOpenedList(st + " timeout check");
       plugin.listWatching = false;
     }
   }
@@ -1280,32 +1286,32 @@ Item {
     var ff = fm.ff, model = fm.model;
     if (!ff || !model) { toast(tl("一覧に出せませんでした(ログを確認)", "could not list features (see log)")); return; }
     // 前の一覧を空にして閉じてから選び直す
-    resetFeatureForm(fm, "選び直し");
+    resetFeatureForm(fm, "reselect");
     var listed = false;
     try { model.setFeatures(layer, expr); listed = true; }
-    catch (e2) { log("範囲選択: setFeatures 失敗: " + e2); }
+    catch (e2) { log("Select: setFeatures failed: " + e2); }
     var n = 0;
     try { n = model.rowCount(); } catch (e5) {}
-    log("範囲選択: " + layer.name + " 頂点数=" + nVerts + " → setFeatures 後 count=" + safe(function() { return model.count; }) + " rowCount=" + n);
+    log("Select: " + layer.name + " vertices=" + nVerts + " -> after setFeatures count=" + safe(function() { return model.count; }) + " rowCount=" + n);
     if (!listed) {
       toast(tl("一覧に出せませんでした(ログを確認)", "could not list features (see log)"));
       return;
     }
     if (n === 0) {
       // 0件なら一覧は出さない
-      resetFeatureForm(fm, "0件");
+      resetFeatureForm(fm, "0 features");
       toast(tl("範囲選択: 0件", "Select: 0 features"));
       return;
     }
-    try { ff.state = "FeatureList"; } catch (e3) { log("featureForm.state 設定失敗: " + e3); }
-    try { ff.multiSelection = true; } catch (e4) { log("multiSelection 設定失敗: " + e4); }
+    try { ff.state = "FeatureList"; } catch (e3) { log("Setting featureForm.state failed: " + e3); }
+    try { ff.multiSelection = true; } catch (e4) { log("Setting multiSelection failed: " + e4); }
     // 前回の選択が残っていると toggleSelectedItem で逆に外れるので、先に全部外す
-    try { model.clearSelection(); } catch (e45) { log("clearSelection 失敗: " + e45); }
+    try { model.clearSelection(); } catch (e45) { log("clearSelection failed: " + e45); }
     for (var i = 0; i < n; i++) {
       try { model.toggleSelectedItem(i); }
-      catch (e6) { log("toggleSelectedItem(" + i + ") 失敗: " + e6); break; }
+      catch (e6) { log("toggleSelectedItem(" + i + ") failed: " + e6); break; }
     }
-    log("範囲選択: 選択 " + safe(function() { return model.selectedCount; }) + "/" + n + " state=" + safe(function() { return ff.state; }));
+    log("Select: selected " + safe(function() { return model.selectedCount; }) + "/" + n + " state=" + safe(function() { return ff.state; }));
     toast(tl("範囲選択: ", "Select: ") + n + tl("件", " features"));
   }
 
@@ -1355,7 +1361,7 @@ Item {
         if (!plugin.vertexMode && plugin.pendingVertices.length > 0) {
           plugin.pendingVertices = [];
           previewCanvas.requestPaint();
-          plugin.log("2本目の指 → 地図操作とみなして描きかけを捨てる");
+          plugin.log("Second finger -> map gesture, discarding the stroke");
         }
       }
     }
@@ -1374,8 +1380,8 @@ Item {
       onTapped: function(eventPoint) {
         var p = eventPoint.position, pp = eventPoint.pressPosition;
         var moved = Math.sqrt((p.x - pp.x) * (p.x - pp.x) + (p.y - pp.y) * (p.y - pp.y));
-        if (overlay.gestureMulti) { plugin.log("2本指の操作だったため置かない"); overlay.gestureMulti = false; return; }
-        if (moved >= 20) { plugin.log("指が動いたため置かない"); return; }
+        if (overlay.gestureMulti) { plugin.log("Two-finger gesture, not placing"); overlay.gestureMulti = false; return; }
+        if (moved >= 20) { plugin.log("Finger moved, not placing"); return; }
         var at = overlay.validPos(pp) ? pp : (overlay.validPos(p) ? p : null);
         if (!at) return;
         if (plugin.vertexMode) plugin.addVertexTap(at);
@@ -1475,7 +1481,7 @@ Item {
             overlay.uiButton = ub;
             overlay.uiHeld = false;
             uiHoldTimer.restart();
-            plugin.log("ペンでボタンを押した");
+            plugin.log("Button pressed with the pen");
             return;
           }
           if (plugin.vertexMode) return;   // 頂点はペンを離したときに置く
@@ -1497,15 +1503,15 @@ Item {
             // 2本指の操作だったので何もしない
             plugin.pendingVertices = [];
             previewCanvas.requestPaint();
-            plugin.log("2本指の操作だったため保存しない");
+            plugin.log("Two-finger gesture, not saving");
           } else if (plugin.vertexMode) {
             // ペンのタップで頂点を置く。引きずったときは何もしない
             if (overlay.pointPos && overlay.movedMax < 20) plugin.addVertexTap(overlay.pointPos);
-            else plugin.log("ペンが動いたため頂点を置かない(" + Math.round(overlay.movedMax) + "px)");
+            else plugin.log("Pen moved, not placing a vertex (" + Math.round(overlay.movedMax) + "px)");
           } else if (plugin.mode === "point") {
             // 指のときは、ほぼ動かさずに離したときだけ置く(地図を動かす操作と区別する)
             if (overlay.pointPos && (!finger || overlay.movedMax < 20)) plugin.stampAt(overlay.pointPos);
-            else if (finger) plugin.log("指が動いたためポイントを置かない(" + Math.round(overlay.movedMax) + "px)");
+            else if (finger) plugin.log("Finger moved, not placing a point (" + Math.round(overlay.movedMax) + "px)");
           } else if (plugin.mode === "line" || plugin.mode === "polygon") {
             // ペンでタップしただけのときも、QField が地物の一覧を開くので見張る(v1.21)
             plugin.watchFeatureList();
@@ -1859,7 +1865,7 @@ Item {
         var sc = plugin.cfg.select;
         sc.target = targetCombo.currentIndex === 1 ? "layer" : "output";
         sc.layer = selLayerCombo.currentIndex > 0 ? allLayerNames[selLayerCombo.currentIndex - 1] : "";
-        plugin.log("設定変更(範囲選択): 対象=" + (sc.target === "output" ? "出力先(" + plugin.modeLabel(plugin.lastDrawMode) + ")" : (sc.layer || "未選択")));
+        plugin.log("Settings changed (select): target=" + (sc.target === "output" ? "output (" + plugin.modeName(plugin.lastDrawMode) + ")" : (sc.layer || "not selected")));
         plugin.saveCfg("select");
         // OK でそのツールをオンにする(すでにオンなら何もしない)
         if (plugin.selectLayer() && plugin.mode !== "select") Qt.callLater(function() { plugin.toggleMode("select"); });
@@ -1870,8 +1876,8 @@ Item {
       c.layer = layerCombo.currentIndex > 0 ? layerNames[layerCombo.currentIndex - 1] : "";
       c.field = fieldCombo.currentIndex > 0 ? fieldList[fieldCombo.currentIndex - 1] : "";
       if (editMode !== "point") c.draw = drawCombo.currentIndex === 1 ? "vertex" : "free";
-      plugin.log("設定変更(" + plugin.modeLabel(editMode) + "): 出力先=" + (c.layer || "未選択") +
-                 " 種別=" + (c.field || "(種別なし)") + (editMode !== "point" ? " 描き方=" + c.draw : ""));
+      plugin.log("Settings changed (" + plugin.modeName(editMode) + "): output=" + (c.layer || "not selected") +
+                 " type=" + (c.field || "(no type)") + (editMode !== "point" ? " draw=" + c.draw : ""));
       plugin.reloadTypes(editMode);
       plugin.saveCfg(editMode);
       plugin.syncPalette();   // 描き方の切り替えを反映する
@@ -1941,7 +1947,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.26)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.27)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -1954,14 +1960,14 @@ Item {
       if (plugin.showSymbols !== symbolsCheck.checked) {
         plugin.showSymbols = symbolsCheck.checked;
         plugin.storeSetGlobal("showSymbols", symbolsCheck.checked ? "true" : "false");
-        plugin.log("共通の設定変更: シンボルの絵=" + (symbolsCheck.checked ? "出す" : "出さない"));
+        plugin.log("Common settings changed: symbol images=" + (symbolsCheck.checked ? "on" : "off"));
         if (plugin.mode !== "" && plugin.mode !== "select") plugin.reloadTypes(plugin.mode);
       }
       var v = penCheck.checked ? "pen" : "finger";
       plugin.inputMode = v;
       plugin.inputModeSet = true;
       plugin.storeSetGlobal("usePen", penCheck.checked ? "true" : "false");
-      plugin.log("共通の設定変更: 入力方法=" + plugin.inputModeLabel(v) + " → 指で描く=" + (plugin.fingerAllowed ? "可" : "不可"));
+      plugin.log("Common settings changed: input=" + plugin.inputModeName(v) + " -> finger drawing=" + (plugin.fingerAllowed ? "yes" : "no"));
       // 初回の設定が済んだら、ツールのボタンを開いて見せる
       if (firstRun && !plugin.expanded) plugin.setExpanded(true);
       firstRun = false;
@@ -2025,7 +2031,7 @@ Item {
           plugin.inputModeSet = false;
           plugin.inputMode = "finger";
           plugin.storeSetGlobal("usePen", "");
-          plugin.log("入力方法をリセット");
+          plugin.log("Input method reset");
           commonDialog.reject();
         }
       }
@@ -2091,7 +2097,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("プラグイン読み込み完了 v1.26");
+    log("Pen Sketch v1.27 loaded");
     detectLanguage();
     initStore();
     loadGlobal();
