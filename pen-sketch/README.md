@@ -104,6 +104,14 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-14 v1.35 further reduced the hitch after lifting the pen during a flick (#12)
+- 2026-12-14 v1.34 less of a hitch when the pen lifts off during a flick (#12)
+- 2026-12-14 v1.33 smoother momentum scrolling after a pen flick (#12)
+- 2026-12-14 v1.32 fixed momentum scrolling after a pen flick not moving (#12)
+- 2026-12-14 v1.31 flicking the type list with the pen keeps scrolling with momentum, like a finger (#12)
+- 2026-12-13 v1.30 the type button list can be scrolled with the pen (#12)
+- 2026-12-12 v1.29 the debug log starts with the OS, QField version and screen size (#26)
+- 2026-12-12 v1.28 the type button list stays clear of the iPhone notch in landscape (#12)
 - 2026-12-12 v1.27 log messages are in English
 - 2026-12-12 v1.26 opening the Vertex Tuner panel turns the Pen Sketch tool off (so Vertex Tuner's Move works with the pen)
 - 2026-12-12 v1.25 while a tool is on, other plugins' toolbar buttons (e.g. Vertex Tuner) can be pressed with the pen

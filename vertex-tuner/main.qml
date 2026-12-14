@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.9.3
+// Version: 2.9.4
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -64,6 +64,7 @@
 //   2026-12-12 v2.9.1 ポイントにも使えるようにした(編集の「移動」だけ。ほかはグレー)
 //   2026-12-12 v2.9.2 ログの文を英語の固定文にした(画面の言葉は今までどおり日英)
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
+//   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //
 // 注意:
 //   - 同じ地物に 2 回かけると、足した点も頂点として扱うため点が増える
@@ -104,6 +105,27 @@ Item {
         logLines.push(line);
         if (logLines.length > 400) logLines.splice(0, logLines.length - 400);
         try { iface.logMessage("[VertexTuner] " + msg); } catch (e) {}
+    }
+    // ログの先頭に毎回付ける端末と QField の情報(#26、v2.9.4)。英語の固定文。取れない値は "n/a"。
+    // 機種名と OS の版は QField・Qt から取れないので、画面の大きさ・倍率・安全領域で代わりにする。
+    // Qfield は QField 4.x の org.qfield.core のシングルトン(4.4.1 のソースで確認、実機未確認)。
+    function envHeader() {
+        function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
+        var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
+        return [
+            "--- Vertex Tuner v2.9.4 ---",
+            "OS: " + g(function() { return Qt.platform.os; }),
+            "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
+            "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
+            "Screen: " + g(function() { return Screen.width; }) + "x" + g(function() { return Screen.height; }) +
+                " @" + g(function() { return Screen.devicePixelRatio; }) + "x, " + g(function() { return Screen.pixelDensity.toFixed(1); }) + " px/mm" +
+                ", model=" + g(function() { return Screen.model; }) + ", maker=" + g(function() { return Screen.manufacturer; }),
+            "Window: " + g(function() { return mainWindow.width; }) + "x" + g(function() { return mainWindow.height; }) +
+                ", safe area T/B/L/R=" + g(function() { return mainWindow.sceneTopMargin; }) + "/" + g(function() { return mainWindow.sceneBottomMargin; }) +
+                "/" + g(function() { return mainWindow.sceneLeftMargin; }) + "/" + g(function() { return mainWindow.sceneRightMargin; }),
+            "Language: " + g(function() { return Qt.uiLanguage; }) + " / " + g(function() { return Qt.locale().name; }),
+            "---"
+        ].join("\n");
     }
     function safe(fn) { try { var v = fn(); return v === undefined ? "undefined" : v; } catch (e) { return "n/a(" + e + ")"; } }
 
@@ -1372,7 +1394,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.9.3", "Vertex Tuner v2.9.3") +
+                text: tl("頂点調整 v2.9.4", "Vertex Tuner v2.9.4") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1536,7 +1558,7 @@ Item {
         height: mainWindow.height - 64
         x: 16; y: 32
         title: tl("ログ", "Log")
-        onAboutToShow: logArea.text = logLines.join("\n")
+        onAboutToShow: logArea.text = envHeader() + "\n" + logLines.join("\n")
         ColumnLayout {
             anchors.fill: parent
             ScrollView {
@@ -1560,6 +1582,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.9.3 loaded");
+        log("Vertex Tuner v2.9.4 loaded");
     }
 }

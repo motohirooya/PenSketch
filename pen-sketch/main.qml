@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.27
+// Version: 1.35
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -38,6 +38,14 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-14 v1.35 ペンでスクロール中と慣性で動いている間は、一覧の指用のスクロール(Flickable)を止めておく(離した後の引っかかり対策)
+//   2026-12-14 v1.34 ペンを離した瞬間の引っかかりを減らす(離す直前の速さを、平均ではなく直近の動きを重く見て求める)
+//   2026-12-14 v1.33 ペンの慣性スクロールを画面の描画に合わせたアニメーションにして、引っかかる動きをなくす
+//   2026-12-14 v1.32 ペンの慣性スクロールを自前で動かす(v1.31 の Flickable.flick() では止まったままだった、実機ログ)
+//   2026-12-14 v1.31 ペンで種別ボタンの一覧をはらったときも、指と同じように慣性でスクロールを続ける(#12)
+//   2026-12-13 v1.30 種別ボタンの一覧をペンでもスクロールできるようにした(#12)
+//   2026-12-12 v1.29 デバッグログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
+//   2026-12-12 v1.28 種別ボタンの一覧を、iPhone 横向きのノッチ(画面の安全領域)の内側に出す(#12)
 //   2026-12-12 v1.27 ログの文を英語の固定文にした(画面の言葉は今までどおり日英)
 //   2026-12-12 v1.26 Vertex Tuner のパネルを開くと、Pen Sketch のツールをオフにする(Vertex Tuner の「移動」を描画用の層が横取りしないように)
 //   2026-12-12 v1.25 ツールがオンのとき、ほかのプラグインのボタン(Vertex Tuner など)もペンで押せるようにした
@@ -114,6 +122,11 @@ Item {
   }
 
   // 種別ボタンの表示用(今のモードの設定を写したもの)
+  // 画面の安全領域の左の余白(ノッチ)。QField の mainWindow.sceneLeftMargin(無い版では 0)
+  property real leftSafeMargin: {
+    try { var v = Number(mainWindow.sceneLeftMargin); return isNaN(v) ? 0 : v; } catch (e) { return 0; }
+  }
+  onLeftSafeMarginChanged: log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")")
   property var typeItems: []
   property int selectedIndex: -1
   property bool showPalette: false   // 種別フィールドがある(「種別なし」でない)モードのとき true
@@ -145,6 +158,28 @@ Item {
     logLines.push(ts + " " + msg);
     if (logLines.length > 400) logLines.splice(0, logLines.length - 400);
     try { iface.logMessage("[PenSketch] " + msg); } catch (e) {}
+  }
+
+  // ログの先頭に毎回付ける端末と QField の情報(#26、v1.29)。英語の固定文。取れない値は "n/a"。
+  // 機種名と OS の版は QField・Qt から取れないので、画面の大きさ・倍率・安全領域で代わりにする。
+  // Qfield は QField 4.x の org.qfield.core のシングルトン(4.4.1 のソースで確認、実機未確認)。
+  function envHeader() {
+    function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
+    var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
+    return [
+      "--- Pen Sketch v1.35 ---",
+      "OS: " + g(function() { return Qt.platform.os; }),
+      "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
+      "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
+      "Screen: " + g(function() { return Screen.width; }) + "x" + g(function() { return Screen.height; }) +
+        " @" + g(function() { return Screen.devicePixelRatio; }) + "x, " + g(function() { return Screen.pixelDensity.toFixed(1); }) + " px/mm" +
+        ", model=" + g(function() { return Screen.model; }) + ", maker=" + g(function() { return Screen.manufacturer; }),
+      "Window: " + g(function() { return mainWindow.width; }) + "x" + g(function() { return mainWindow.height; }) +
+        ", safe area T/B/L/R=" + g(function() { return mainWindow.sceneTopMargin; }) + "/" + g(function() { return mainWindow.sceneBottomMargin; }) +
+        "/" + g(function() { return mainWindow.sceneLeftMargin; }) + "/" + g(function() { return mainWindow.sceneRightMargin; }),
+      "Language: " + g(function() { return Qt.uiLanguage; }) + " / " + g(function() { return Qt.locale().name; }),
+      "---"
+    ].join("\n");
   }
 
   function toast(msg) {
@@ -1333,6 +1368,14 @@ Item {
     enabled: plugin.mode !== ""
     // ペンで押したプラグインのボタン(v1.16)。押している間は描かない
     property var uiButton: null
+    // ペンで種別ボタンの一覧をスクロールしているか(v1.30、#12)。一覧の Flickable は指でしか動かないので、
+    // 一覧の上で始まったペンの操作をここで受けて、上下の移動で一覧を動かす。タップは一覧の TapHandler が選択する。
+    property bool paletteScroll: false
+    property real paletteStartY: 0
+    property real palettePressY: 0
+    // 離したときの速さを求めるための、直近のペンの位置と時刻(v1.31: 指と同じく慣性で動かす)
+    property var paletteSamples: []
+    property real paletteVel: 0   // ならした速さ(px/秒、v1.34)
     property bool uiHeld: false
     Timer {
       id: uiHoldTimer
@@ -1484,10 +1527,37 @@ Item {
             plugin.log("Button pressed with the pen");
             return;
           }
+          if (overlay.touchCount === 0 && plugin.onPalette(p)) {
+            paletteCoast.stop();   // 慣性で動いている途中なら止める
+            overlay.paletteScroll = true;
+            overlay.paletteStartY = paletteFlick.contentY;
+            overlay.palettePressY = p.y;
+            overlay.paletteSamples = [{ y: p.y, t: Date.now() }];
+            overlay.paletteVel = 0;
+            return;
+          }
           if (plugin.vertexMode) return;   // 頂点はペンを離したときに置く
           if (plugin.mode === "line" || plugin.mode === "polygon") plugin.strokeStart(p);
           else if (plugin.mode === "select") plugin.lassoStart(p);
         } else {
+          if (overlay.paletteScroll) {
+            overlay.paletteScroll = false;
+            // 離す直前の速さ(px/秒)。v1.31〜v1.33 は直近 100ms の平均で、払うと加速しているぶん遅めに出て、
+            // 離した瞬間に引っかかって見えた。v1.34 は動くたびに求めた速さを、新しいほど重く見てならす(paletteVel)。
+            // ペンを止めてから離したときは 0 にする。
+            var now = Date.now(), ss = overlay.paletteSamples;
+            var last = ss.length > 0 ? ss[ss.length - 1] : null;
+            var v = (last && now - last.t <= 50) ? overlay.paletteVel : 0;
+            overlay.paletteSamples = [];
+            overlay.paletteVel = 0;
+            if (overlay.movedMax >= 10) {
+              if (Math.abs(v) >= 100) paletteCoast.start2(v);
+              plugin.log("Type list scrolled with the pen: y=" + Math.round(paletteFlick.contentY) + " release speed=" + Math.round(v) + "px/s");
+            }
+            overlay.pointPos = null;
+            overlay.startPos = null;
+            return;
+          }
           if (overlay.uiButton) {
             uiHoldTimer.stop();
             var b = overlay.uiButton, held = overlay.uiHeld;
@@ -1529,6 +1599,25 @@ Item {
       onCentroidChanged: {
         if (!active || overlay.uiButton) return;
         var p = centroid.position;
+        if (overlay.paletteScroll) {
+          if (!overlay.validPos(p)) return;
+          var dy = p.y - overlay.palettePressY;
+          overlay.movedMax = Math.max(overlay.movedMax, Math.abs(dy));
+          var maxY = Math.max(0, paletteFlick.contentHeight - paletteFlick.height);
+          paletteFlick.contentY = Math.max(0, Math.min(maxY, overlay.paletteStartY - dy));
+          var ps = overlay.paletteSamples, tnow = Date.now();
+          var prev = ps.length > 0 ? ps[ps.length - 1] : null;
+          if (prev && tnow - prev.t >= 4) {
+            var vi = (p.y - prev.y) * 1000 / (tnow - prev.t);
+            // 止まっていた後は今の速さから始め、動いている間は直近を重く見る
+            overlay.paletteVel = (tnow - prev.t > 60) ? vi : 0.6 * vi + 0.4 * overlay.paletteVel;
+            ps.push({ y: p.y, t: tnow });
+          } else if (!prev) {
+            ps.push({ y: p.y, t: tnow });
+          }
+          if (ps.length > 20) ps.shift();
+          return;
+        }
         if (overlay.validPos(p)) {
           if (!overlay.pointPos) overlay.pointPos = Qt.point(p.x, p.y);
           if (!overlay.startPos) overlay.startPos = Qt.point(p.x, p.y);
@@ -1555,18 +1644,59 @@ Item {
     parent: plugin.mapCanvas
     z: 1001
     visible: plugin.showPalette
-    x: 8
+    // iPhone 横向きでノッチと重ならないよう、QField の安全領域の左の余白(mainWindow.sceneLeftMargin)だけ右へずらす(v1.28)
+    x: 8 + plugin.leftSafeMargin
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     width: plugin.iconOnly ? 52 : 100
     height: Math.min(paletteColumn.implicitHeight + 12, parent ? parent.height - 160 : 600)
     radius: 8
     color: "#cc222222"
 
+    // ペンで払ったあとの慣性スクロール。v1.31 の Flickable.flick() は実機で動かず、v1.32 のタイマーでは引っかかったので、
+    // v1.33 は画面の描画に合わせて動くアニメーションにする。減速は一定(指と同じ flickDeceleration)なので
+    // 速さは直線的に落ち、位置は OutQuad の曲線になる。端で止まる場合は、離したときの速さのまま端までの距離を減速する。
+    NumberAnimation {
+      id: paletteCoast
+      target: paletteFlick
+      property: "contentY"
+      easing.type: Easing.OutQuad
+      property double startedAt: 0
+      // 途中で止まったら記録する(引っかかりの原因を探すため、v1.35)
+      onStopped: {
+        if (Math.abs(paletteFlick.contentY - to) > 1)
+          plugin.log("Pen coast stopped early after " + (Date.now() - startedAt) + "ms at y=" + Math.round(paletteFlick.contentY) + " (target " + Math.round(to) + ")");
+      }
+      // vel: 指の動きと同じ向きの速さ(px/秒)。上へ払うと負で、一覧は下へ進む(contentY が増える)
+      function start2(vel) {
+        stop();
+        var vmax = paletteFlick.maximumFlickVelocity > 0 ? paletteFlick.maximumFlickVelocity : 2500;
+        var v = Math.max(-vmax, Math.min(vmax, vel));
+        var dec = paletteFlick.flickDeceleration > 0 ? paletteFlick.flickDeceleration : 1500;
+        var maxY = Math.max(0, paletteFlick.contentHeight - paletteFlick.height);
+        var from0 = paletteFlick.contentY;
+        var dist = v * v / (2 * dec);
+        var to0 = Math.max(0, Math.min(maxY, from0 - (v > 0 ? dist : -dist)));
+        var d = Math.abs(to0 - from0);
+        if (d < 1) return;
+        from = from0;
+        to = to0;
+        startedAt = Date.now();
+        // OutQuad の出だしの速さは 2×距離÷時間。離したときの速さに合わせる
+        duration = Math.max(1, Math.round(2 * d / Math.abs(v) * 1000));
+        start();
+      }
+    }
+
     Flickable {
+      id: paletteFlick
       anchors.fill: parent
       anchors.margins: 6
       contentHeight: paletteColumn.implicitHeight
       clip: true
+      // ペンでスクロール中と慣性で動いている間は、指用のスクロールを止める(v1.35)。
+      // ペンの操作が指の操作としても届くと、Flickable が自分で位置を直そうとして引っかかるため
+      interactive: !overlay.paletteScroll && !paletteCoast.running
+      onMovementStarted: { if (paletteCoast.running) plugin.log("Flickable movement during the pen coast"); }
 
       Column {
         id: paletteColumn
@@ -1947,7 +2077,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.27)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.35)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2054,7 +2184,7 @@ Item {
     title: plugin.tl("デバッグログ", "Debug log")
     standardButtons: Dialog.Close
 
-    onAboutToShow: logArea.text = plugin.logLines.join("\n")
+    onAboutToShow: logArea.text = plugin.envHeader() + "\n" + plugin.logLines.join("\n")
 
     ColumnLayout {
       anchors.fill: parent
@@ -2097,7 +2227,8 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.27 loaded");
+    log("Pen Sketch v1.35 loaded");
+    log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
     loadGlobal();
