@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.9.4
+// Version: 2.9.5
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -65,6 +65,7 @@
 //   2026-12-12 v2.9.2 ログの文を英語の固定文にした(画面の言葉は今までどおり日英)
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
+//   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
 //
 // 注意:
 //   - 同じ地物に 2 回かけると、足した点も頂点として扱うため点が増える
@@ -113,7 +114,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.9.4 ---",
+            "--- Vertex Tuner v2.9.5 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1394,7 +1395,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.9.4", "Vertex Tuner v2.9.4") +
+                text: tl("頂点調整 v2.9.5", "Vertex Tuner v2.9.5") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1567,7 +1568,7 @@ Item {
                 TextArea { id: logArea; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere; font.pixelSize: 11 }
             }
             RowLayout {
-                PenButton { text: tl("全てコピー", "Copy all"); onClicked: { logArea.selectAll(); logArea.copy(); mainWindow.displayToast(tl("コピーしました", "Copied")); } }
+                PenButton { text: tl("全てコピー", "Copy all"); onClicked: { logArea.selectAll(); logArea.copy(); logArea.deselect(); mainWindow.displayToast(tl("コピーしました", "Copied")); } }
                 PenButton { text: tl("消去", "Clear"); onClicked: { logLines = []; logArea.text = ""; } }
                 Item { Layout.fillWidth: true }
                 PenButton { text: tl("閉じる", "Close"); onClicked: logDialog.close() }
@@ -1582,6 +1583,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.9.4 loaded");
+        log("Vertex Tuner v2.9.5 loaded");
     }
 }

@@ -32,7 +32,7 @@ Before using the plugin in QField, prepare the output layer in QGIS.
 
 In QField, go to Settings → Plugins → "Install plugin from URL", enter this URL and enable the plugin.
 
-`https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/pen-sketch.zip`
+`https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip`
 
 ## Usage
 

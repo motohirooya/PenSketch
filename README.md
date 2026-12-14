@@ -1,4 +1,4 @@
-# qfield_plugins
+# PenSketch
 
 QField plugins by motohirooya
 
@@ -10,8 +10,8 @@ In QField, go to Settings → Plugins → "Install plugin from URL", enter the p
 
 | Plugin | Version | Install URL |
 | --- | --- | --- |
-| Pen Sketch | 1.35 | `https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/pen-sketch.zip` |
-| Vertex Tuner | 2.9.4 | `https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/vertex-tuner.zip` |
+| Pen Sketch | 1.35 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
+| Vertex Tuner | 2.9.5 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
 
 ## Pen Sketch
 
@@ -24,7 +24,7 @@ Draw points, lines and polygons with a pen (or a finger) and save them as featur
 
 Tunes the vertices of the selected lines / polygons: insert points along a Bezier curve through every vertex, or thin out vertices, with a live preview.
 
-- Version: 2.9.4
+- Version: 2.9.5
 - Details: [vertex-tuner](vertex-tuner/README.md)
 
 ## License

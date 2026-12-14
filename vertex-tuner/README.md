@@ -20,7 +20,7 @@ Nothing special. Make the line / polygon layer (Multi, Z and M are fine) editabl
 
 In QField, open Settings → Plugins → "Install plugin from URL", enter the URL below and enable the plugin.
 
-`https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/vertex-tuner.zip`
+`https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip`
 
 ## Usage
 
@@ -57,6 +57,7 @@ Note: running it twice on the same feature treats the added points as vertices, 
 
 ## History
 
+- 2026-12-14 v2.9.5 "Copy all" in the log no longer leaves the text selected
 - 2026-12-12 v2.9.4 the log starts with the OS, QField version and screen size (#26)
 - 2026-12-12 v2.9.3 fixed the preview and vertex dragging being off when the map is rotated (#25)
 - 2026-12-12 v2.9.2 log messages are in English

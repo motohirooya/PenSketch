@@ -20,7 +20,7 @@ English: [README.md](README.md)
 
 QField の 設定 → プラグイン →「URLからプラグインをインストール」に次の URL を入れ、有効にします。
 
-`https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/vertex-tuner.zip`
+`https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip`
 
 ## 使い方
 
@@ -57,6 +57,7 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 ## 履歴
 
+- 2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す
 - 2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 - 2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 - 2026-12-12 v2.9.2 ログを英語の固定文にした

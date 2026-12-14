@@ -4,4 +4,4 @@ description="Draw points / lines / polygons with a pen or finger and save them w
 author=motohirooya
 icon=icon.svg
 version=1.35
-homepage=https://github.com/motohirooya/qfield_plugins
+homepage=https://github.com/motohirooya/PenSketch

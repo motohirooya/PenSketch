@@ -1,4 +1,4 @@
-# qfield_plugins
+# PenSketch
 
 QField 用プラグイン集(motohirooya)
 
@@ -10,8 +10,8 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 | プラグイン | バージョン | インストール URL |
 | --- | --- | --- |
-| Pen Sketch | 1.35 | `https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/pen-sketch.zip` |
-| Vertex Tuner | 2.9.4 | `https://raw.githubusercontent.com/motohirooya/qfield_plugins/main/dist/vertex-tuner.zip` |
+| Pen Sketch | 1.35 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
+| Vertex Tuner | 2.9.5 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
 
 ## Pen Sketch
 
@@ -24,7 +24,7 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 選択したライン・ポリゴンの頂点を調整します。全頂点を通るベジェ曲線で点を挿入するか、頂点を間引くかを、プレビューを見ながら選べます。
 
-- バージョン: 2.9.4
+- バージョン: 2.9.5
 - 説明: [vertex-tuner](vertex-tuner/README_ja.md)
 
 ## ライセンス
