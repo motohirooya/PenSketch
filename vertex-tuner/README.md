@@ -1,4 +1,4 @@
-# Vertex Tuner (QField plugin)
+# <img src="../images/vertex-tuner-icon.svg" width="32" alt=""> Vertex Tuner (QField plugin)
 
 A QField app plugin that tunes the vertices of the selected lines / polygons. It has three modes.
 
@@ -27,7 +27,7 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 1. **Select features**
    Select features (multi-selection; features of one layer only).
 2. **Press the button**
-   Press the Vertex Tuner button on the toolbar. A settings panel appears at the bottom and the curve is previewed on the map (resulting line and vertices in blue; while the panel is open, the original line turns translucent gray). You can move the map while the panel is open. Press the button again to close it.
+   Press the Vertex Tuner button (<img src="../images/vertex-tuner-icon.svg" width="24" alt="">) on the toolbar. A settings panel appears at the bottom and the curve is previewed on the map (resulting line and vertices in blue; while the panel is open, the original line turns translucent gray). You can move the map while the panel is open. Press the button again to close it.
 3. **Choose a mode and run**
    Choose the "Insert", "Thin" or "Edit" tab at the top of the panel.
 

@@ -1,4 +1,4 @@
-# Pen Sketch (QField plugin)
+# <img src="../images/pen-sketch-icon.svg" width="32" alt=""> Pen Sketch (QField plugin)
 
 A QField app plugin for drawing points, lines and polygons with a pen (or a finger) and saving them as features without opening the attribute form.
 
@@ -52,10 +52,10 @@ You can change both later in "6. Common settings".
 
 ### 2. Buttons
 
-- **Menu button**: tap to show/hide the tool buttons (triangle at the bottom: ▲ open / ▼ closed)
+- **Menu button**: tap to show/hide the tool buttons (<img src="../images/pen-sketch-menu-open.svg" width="24" alt=""> open, triangle ▲ at the bottom / <img src="../images/pen-sketch-menu-closed.svg" width="24" alt=""> closed, ▼)
   - While closed, it shows the icon of the active tool. Opening the buttons turns that tool off
   - Long-press to open the common settings
-- **Tool buttons**: Point (pin), Line (curve), Polygon, Select (lasso)
+- **Tool buttons**: <img src="../images/pen-sketch-point.svg" width="24" alt=""> Point, <img src="../images/pen-sketch-line.svg" width="24" alt=""> Line, <img src="../images/pen-sketch-polygon.svg" width="24" alt=""> Polygon, <img src="../images/pen-sketch-select.svg" width="24" alt=""> Select
   - Tap: turn that tool on/off. Pressing another tool switches to it
   - Long-press: settings for that tool
 - On small screens such as phones, the tool buttons close automatically when you turn a tool on (so they don't overlap the zoom buttons)
@@ -77,11 +77,11 @@ If no output layer has been chosen, this screen opens the first time you press t
 ### 4. Drawing
 
 - When a type field is chosen, type buttons appear on the left of the map. The chosen type is written to the feature
-- **Point**: placed where the pen first touches (only one point even if the pen moves a little)
-- **Line**: saved the moment you lift the pen. The next line you draw becomes a new feature
-- **Polygon**: saved the moment you lift the pen, closing the shape from end to start. A self-intersecting shape is not saved and an error is shown
+- <img src="../images/pen-sketch-point.svg" width="24" alt=""> **Point**: placed where the pen first touches (only one point even if the pen moves a little)
+- <img src="../images/pen-sketch-line.svg" width="24" alt=""> **Line**: saved the moment you lift the pen. The next line you draw becomes a new feature
+- <img src="../images/pen-sketch-polygon.svg" width="24" alt=""> **Polygon**: saved the moment you lift the pen, closing the shape from end to start. A self-intersecting shape is not saved and an error is shown
 - **Place vertices** (Drawing setting): each pen tap places a vertex (with "Use a pen" off, a finger tap too; a finger drag moves the map)
-  - Once a vertex is placed, the toolbar shows only **Confirm** (✓), **Undo** (↶) and **Discard** (✕). You cannot switch tools while drawing
+  - Once a vertex is placed, the toolbar shows only <img src="../images/pen-sketch-confirm.svg" width="24" alt=""> **Confirm**, <img src="../images/pen-sketch-undo.svg" width="24" alt=""> **Undo** and <img src="../images/pen-sketch-discard.svg" width="24" alt=""> **Discard**. You cannot switch tools while drawing
   - Confirm needs 2 points for a line and 3 for a polygon (gray until then). If the shape cannot be saved (e.g. self-intersection), the vertices are kept
   - Vertices stay when you move the map. They are discarded if QField switches to edit mode
 - The attribute form does not open. Other attributes are not entered, so required fields must be satisfied by default values
