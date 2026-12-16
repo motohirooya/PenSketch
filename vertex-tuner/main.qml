@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.10.1 (デバッグ版)
+// Version: 2.10.2 (デバッグ版)
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -71,6 +71,8 @@
 //                    (形は GEOMETRYCOLLECTION に1つ入っているので、外して処理し、包み直して保存)
 //   2026-12-16 v2.10.1 (デバッグ版) マークアップに保存されなかった(v2.10 の実機ログでは保存は成功を返した)。
 //                    保存のあとマークアップの中身を確かめ、変わっていなければコレクションの replaceItem で書き換える
+//   2026-12-16 v2.10.2 (デバッグ版) 選び直すと元の形に戻った(QField の選択の地物は古い形のまま)。
+//                    マークアップは、コレクションの中身(items)を正として読み、replaceItem だけで保存する
 //
 // 注意:
 //   - 同じ地物に 2 回かけると、足した点も頂点として扱うため点が増える
@@ -119,7 +121,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.10.1 debug ---",
+            "--- Vertex Tuner v2.10.2 debug ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -616,6 +618,25 @@ Item {
         } catch (e) { log("items exception: " + e); }
         return null;
     }
+    // QField の選択の地物(と仮のレイヤ)は、書き換えたあとも古い形のままだった(v2.10.1 の実機)。
+    // そこで「レイヤ名|地物ID」→ 項目の uuid を覚えておき、次に開いたときはコレクションの今の形を使う(v2.10.2)。
+    // プロジェクトを開き直すと仮のレイヤは今の中身から作り直されるので、形で探し直せる。
+    property var markupUuidMap: ({})
+    function markupKeyOf(layer, f) { return safe(function () { return layer.name; }) + "|" + safe(function () { return f.id; }); }
+    // 選択の地物ごとに、マークアップの項目(uuid と今の形)を探して s に入れる。見つからない地物は null
+    function attachMarkupItems(s) {
+        var col = markupCollectionFor(s.layer);
+        s.markupCol = col;
+        s.markupItems = [];
+        for (var i = 0; i < s.features.length; i++) {
+            var f = s.features[i], key = markupKeyOf(s.layer, f), it = null, how = "";
+            if (col && markupUuidMap[key]) { it = markupItemByUuid(col, markupUuidMap[key]); how = "remembered"; }
+            if (col && !it) { it = findMarkupItem(col, rawWkt(f)); how = "by shape"; }
+            if (it) markupUuidMap[key] = it.uuid;
+            s.markupItems.push(it ? { uuid: it.uuid, label: it.label, description: it.description, color: it.color, wkt: unwrapCollection(itemWkt(it)) } : null);
+            log("  [" + i + "] markup item " + (it ? it.uuid + " (" + how + ", " + countVertices(unwrapCollection(itemWkt(it))) + " vertices)" : "not found"));
+        }
+    }
     function markupItemByUuid(col, uuid) {
         try { var its = col.items; for (var i = 0; i < its.length; i++) if (its[i].uuid === uuid) return its[i]; } catch (e) {}
         return null;
@@ -647,10 +668,35 @@ Item {
             " wkbType=" + safe(function () { return layer.wkbType(); }));
         log("startEditing=" + safe(function () { return layer.startEditing(); }));
         var done = 0, skipped = 0;
-        // マークアップなら、書き換える前にコレクションの中で同じ形の項目を探しておく(v2.10.1)
-        var mcol = isMarkupLayer(layer) ? markupCollectionFor(layer) : null;
-        var mplan = [];
-        if (isMarkupLayer(layer)) log("Markup collection: " + (mcol ? safe(function () { return mcol.name; }) + " items=" + safe(function () { return mcol.count; }) : "none"));
+        // マークアップは replaceItem だけで保存する(v2.10.2)。仮のレイヤへの保存はマークアップに届かなかった(v2.10)
+        if (isMarkupLayer(layer)) {
+            safe(function () { return layer.rollBack(); });
+            if (!s.markupCol) attachMarkupItems(s);
+            for (var q = 0; q < s.features.length; q++) {
+                try {
+                    var itq = s.markupItems[q];
+                    if (!itq) { skipped++; log("[" + q + "] markup item not found"); continue; }
+                    var wq = geoms && geoms[q] ? buildWkt(geoms[q]) : itq.wkt;
+                    var nq;
+                    if (mode === "move") {
+                        if (!movedSet || !movedSet[q]) continue;
+                        nq = wq;
+                    } else nq = processWkt(wq, mode, roundness / 100, n, tol, minSp);
+                    if (!nq) { skipped++; log("[" + q + "] unsupported type: " + String(wq).substring(0, 40)); continue; }
+                    var ni = s.markupCol.createItem(itq.label, itq.description, GeometryUtils.createGeometryFromWkt(nq), itq.color);
+                    // 第3引数 false: 仮のレイヤは作り直さない(QField の選択が消えたレイヤを指したままにならないように)
+                    s.markupCol.replaceItem(itq.uuid, ni, false);
+                    var chk = markupItemByUuid(s.markupCol, itq.uuid);
+                    log("[" + q + "] replaceItem " + itq.uuid + " vertices " + countVertices(wq) + " → " + (chk ? countVertices(unwrapCollection(itemWkt(chk))) : "item gone"));
+                    itq.wkt = nq;   // パネルを閉じずに続けたとき用
+                    done++;
+                } catch (eq) { skipped++; log("[" + q + "] replaceItem exception: " + eq); }
+            }
+            log("Result: ok " + done + " / failed " + skipped);
+            mainWindow.displayToast(tl((mode === "thin" ? "間引き " : mode === "move" ? "編集 " : "曲線化 ") + done + " 件" + (skipped ? "(失敗 " + skipped + ")" : ""),
+                                       (mode === "thin" ? "Thinned " : mode === "move" ? "Edited " : "Smoothed ") + done + (skipped ? " (failed " + skipped + ")" : "")));
+            return;
+        }
         for (var i = 0; i < s.features.length; i++) {
             var f = s.features[i];
             try {
@@ -661,11 +707,6 @@ Item {
                     nw = wkt;
                 } else nw = processWkt(wkt, mode, roundness / 100, n, tol, minSp);
                 if (!nw) { skipped++; log("[" + i + "] unsupported type: " + String(wkt).substring(0, 40)); continue; }
-                if (mcol) {
-                    var mit = findMarkupItem(mcol, rawWkt(f));
-                    log("[" + i + "] markup item " + (mit ? mit.uuid : "not found"));
-                    if (mit) mplan.push({ uuid: mit.uuid, label: mit.label, description: mit.description, color: mit.color, wkt: nw, i: i });
-                }
                 if (replaceGeometry(layer, f, nw)) {
                     done++;
                     log("[" + i + "] id=" + safe(function () { return f.id; }) + " vertices " + countVertices(wkt) + " → " + countVertices(nw));
@@ -679,22 +720,6 @@ Item {
             safe(function () { return layer.rollBack(); });
         }
         safe(function () { layer.triggerRepaint(); return true; });
-        // マークアップ: 中身が変わったか確かめ、変わっていなければ replaceItem で書き換える(v2.10.1)
-        for (var k = 0; k < mplan.length; k++) {
-            var pl = mplan[k];
-            var now = markupItemByUuid(mcol, pl.uuid);
-            var same = now && normWkt(itemWkt(now)) === normWkt(pl.wkt);
-            log("[" + pl.i + "] markup after save: " + (now ? countVertices(unwrapCollection(itemWkt(now))) + " vertices, " + (same ? "updated" : "NOT updated") : "item gone"));
-            if (same) continue;
-            try {
-                var ni = mcol.createItem(pl.label, pl.description, GeometryUtils.createGeometryFromWkt(pl.wkt), pl.color);
-                // 第3引数 false: 仮のレイヤは作り直さない(QField の選択が消えたレイヤを指したままにならないように)。
-                // 仮のレイヤには FeatureModel で新しい形を保存済み。
-                mcol.replaceItem(pl.uuid, ni, false);
-                var chk = markupItemByUuid(mcol, pl.uuid);
-                log("[" + pl.i + "] replaceItem -> " + (chk ? countVertices(unwrapCollection(itemWkt(chk))) + " vertices" : "item gone"));
-            } catch (er) { log("[" + pl.i + "] replaceItem exception: " + er); }
-        }
         log("Result: ok " + done + " / failed " + skipped);
         mainWindow.displayToast(tl((mode === "thin" ? "間引き " : mode === "move" ? "編集 " : "曲線化 ") + done + " 件" + (skipped ? "(失敗 " + skipped + ")" : ""),
                                    (mode === "thin" ? "Thinned " : mode === "move" ? "Edited " : "Smoothed ") + done + (skipped ? " (failed " + skipped + ")" : "")));
@@ -801,6 +826,11 @@ Item {
         if (crsDiffers) log("Layer CRS differs from project CRS: " + safe(function () { return s.layer.crs.authid; }));
         // 形はパネルを開いたときに 1 回だけ取り出して解析しておく(スライダーを動かすたびに取ると重い)
         previewGeoms = s.features.map(function (f) { return parseWkt(geomWkt(f)); });
+        // マークアップはコレクションの今の形を使う(v2.10.2)
+        if (isMarkupLayer(s.layer)) {
+            attachMarkupItems(s);
+            for (var mi = 0; mi < s.features.length; mi++) if (s.markupItems[mi]) previewGeoms[mi] = parseWkt(s.markupItems[mi].wkt);
+        }
         // マークアップの確認用(v2.10 デバッグ版)
         log("Selection: layer=" + safe(function () { return s.layer.name; }) +
             " markup=" + isMarkupLayer(s.layer) +
@@ -1498,7 +1528,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.10.1 デバッグ版", "Vertex Tuner v2.10.1 debug") +
+                text: tl("頂点調整 v2.10.2 デバッグ版", "Vertex Tuner v2.10.2 debug") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1686,6 +1716,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.10.1 debug loaded");
+        log("Vertex Tuner v2.10.2 debug loaded");
     }
 }
