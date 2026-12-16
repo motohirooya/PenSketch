@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.42 (デバッグ版)
+// Version: 1.42.1 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.42.1 (デバッグ版) 範囲選択でマークアップを選ぶとき、範囲を WGS84 に変換する(仮のレイヤの CRS が空だった)
 //   2026-12-16 v1.42 (デバッグ版) 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ
 //   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
 //   2026-12-16 v1.40 出力先に QField 4.4 のマークアップ(コレクションごと)を選べる。色は画面左の一覧(10色)から選ぶ
@@ -181,7 +182,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.42 debug ---",
+      "--- Pen Sketch v1.42.1 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1072,6 +1073,8 @@ Item {
   function toLayerCrs(verts, layer) {
     try {
       var pc = mapCanvas.mapSettings.destinationCrs, lc = layer.crs;
+      // マークアップの仮のレイヤは CRS が空だった(v1.42 の実機ログ)。形は WGS84 なので WGS84 にする(v1.42.1)
+      try { if (layer.customProperty("QField/is_markup_collection") === true) lc = CoordinateReferenceSystemUtils.wgs84Crs(); } catch (e0) {}
       if (pc.authid === lc.authid) return verts;
       var out = [];
       for (var i = 0; i < verts.length; i++) {
@@ -2279,7 +2282,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42.1 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2429,7 +2432,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.42 debug loaded");
+    log("Pen Sketch v1.42.1 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();

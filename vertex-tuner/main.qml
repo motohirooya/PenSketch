@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.12
+// Version: 2.12.1
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -67,6 +67,7 @@
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
+//   2026-12-16 v2.12.1 マークアップは WGS84 として座標を変換する(仮のレイヤの CRS が空だった。投影座標のプロジェクトでずれないように)
 //   2026-12-16 v2.12 コードの整理(「実行」のループを1つにし、形の読み書きだけをレイヤとマークアップで分けた。動きは同じ)
 //   2026-12-16 v2.11 QField 4.4 のマークアップも調整できるようにした(デバッグ版 v2.10〜v2.10.2 で実機確認)。
 //                    形はマークアップのコレクションから読み、replaceItem で保存する。QField の「元に戻す」では戻せない
@@ -118,7 +119,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.12 ---",
+            "--- Vertex Tuner v2.12.1 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -553,6 +554,12 @@ Item {
         return "";
     }
     function geomWkt(f) { return unwrapCollection(rawWkt(f)); }
+    // 地物の座標系。マークアップの仮のレイヤは CRS が空(authid "")だった(v2.10 / Pen Sketch v1.42 の実機ログ)。
+    // マークアップの形は WGS84 で持っている(QField のソース)ので、WGS84 として扱う(v2.12.1)。
+    function layerCrs(layer) {
+        if (isMarkupLayer(layer)) { try { return CoordinateReferenceSystemUtils.wgs84Crs(); } catch (e) { log("wgs84Crs exception: " + e); } }
+        return layer.crs;
+    }
     function isMarkupLayer(layer) {
         return safe(function () { return layer.customProperty("QField/is_markup_collection"); }) === true;
     }
@@ -805,7 +812,7 @@ Item {
     function toProject(paths) {
         if (!crsDiffers) return paths;
         try {
-            var lc = previewSel.layer.crs, pc = mapCanvas.mapSettings.destinationCrs;
+            var lc = layerCrs(previewSel.layer), pc = mapCanvas.mapSettings.destinationCrs;
             return paths.map(function (r) {
                 return r.map(function (q) {
                     var p = GeometryUtils.reprojectPoint(GeometryUtils.point(q[0], q[1]), lc, pc);
@@ -817,12 +824,12 @@ Item {
 
     function toProjectPt(x, y) {
         if (!crsDiffers) return [x, y];
-        var p = GeometryUtils.reprojectPoint(GeometryUtils.point(x, y), previewSel.layer.crs, mapCanvas.mapSettings.destinationCrs);
+        var p = GeometryUtils.reprojectPoint(GeometryUtils.point(x, y), layerCrs(previewSel.layer), mapCanvas.mapSettings.destinationCrs);
         return [p.x, p.y];
     }
     function toLayerPt(x, y) {
         if (!crsDiffers) return [x, y];
-        var p = GeometryUtils.reprojectPoint(GeometryUtils.point(x, y), mapCanvas.mapSettings.destinationCrs, previewSel.layer.crs);
+        var p = GeometryUtils.reprojectPoint(GeometryUtils.point(x, y), mapCanvas.mapSettings.destinationCrs, layerCrs(previewSel.layer));
         return [p.x, p.y];
     }
 
@@ -833,8 +840,8 @@ Item {
             return false;
         }
         previewSel = s;
-        crsDiffers = safe(function () { return s.layer.crs.authid !== mapCanvas.mapSettings.destinationCrs.authid; }) === true;
-        if (crsDiffers) log("Layer CRS differs from project CRS: " + safe(function () { return s.layer.crs.authid; }));
+        crsDiffers = safe(function () { return layerCrs(s.layer).authid !== mapCanvas.mapSettings.destinationCrs.authid; }) === true;
+        if (crsDiffers) log("Layer CRS differs from project CRS: " + safe(function () { return layerCrs(s.layer).authid; }));
         // 形はパネルを開いたときに 1 回だけ取り出して解析しておく(スライダーを動かすたびに取ると重い)
         previewGeoms = s.features.map(function (f) { return parseWkt(geomWkt(f)); });
         // マークアップはコレクションの今の形を使う(v2.11)
@@ -1534,7 +1541,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.12", "Vertex Tuner v2.12") +
+                text: tl("頂点調整 v2.12.1", "Vertex Tuner v2.12.1") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1722,6 +1729,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.12 loaded");
+        log("Vertex Tuner v2.12.1 loaded");
     }
 }
