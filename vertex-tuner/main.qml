@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.10.2 (デバッグ版)
+// Version: 2.11
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -26,7 +26,7 @@
 //
 // 前提:
 //   ライン / ポリゴンレイヤ(Multi・Z・M 可)。編集可能であること。ポイントは編集の「移動」だけ(v2.9.1)。
-//   QField 4.4 のマークアップ(手書きメモ)も選択すれば調整できる(v2.10、実機確認中)。
+//   QField 4.4 のマークアップ(手書きメモ)も選択すれば調整できる(v2.11)。QField の「元に戻す」では戻せない。
 //   Z と M は頂点の間を直線的に補間する。
 //
 // 履歴:
@@ -67,12 +67,8 @@
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
-//   2026-12-16 v2.10 (デバッグ版) QField 4.4 のマークアップも調整できるようにした
-//                    (形は GEOMETRYCOLLECTION に1つ入っているので、外して処理し、包み直して保存)
-//   2026-12-16 v2.10.1 (デバッグ版) マークアップに保存されなかった(v2.10 の実機ログでは保存は成功を返した)。
-//                    保存のあとマークアップの中身を確かめ、変わっていなければコレクションの replaceItem で書き換える
-//   2026-12-16 v2.10.2 (デバッグ版) 選び直すと元の形に戻った(QField の選択の地物は古い形のまま)。
-//                    マークアップは、コレクションの中身(items)を正として読み、replaceItem だけで保存する
+//   2026-12-16 v2.11 QField 4.4 のマークアップも調整できるようにした(デバッグ版 v2.10〜v2.10.2 で実機確認)。
+//                    形はマークアップのコレクションから読み、replaceItem で保存する。QField の「元に戻す」では戻せない
 //
 // 注意:
 //   - 同じ地物に 2 回かけると、足した点も頂点として扱うため点が増える
@@ -121,7 +117,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.10.2 debug ---",
+            "--- Vertex Tuner v2.11 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -212,7 +208,7 @@ Item {
     function samePt(a, b) { return a[0] === b[0] && a[1] === b[1]; }
 
     // QField 4.4 のマークアップは、形が GEOMETRYCOLLECTION に 1 つ入った形で出てくる
-    // (QField のソース qfmarkupcollection.cpp で確認)。中身だけを取り出す(v2.10)。
+    // (QField のソース qfmarkupcollection.cpp で確認)。中身だけを取り出す(v2.11)。
     // 1 つだけ入っていなければ、そのまま返す。
     function isCollectionWkt(wkt) { return /^\s*GEOMETRYCOLLECTION/i.test(String(wkt)); }
     function unwrapCollection(wkt) {
@@ -550,7 +546,7 @@ Item {
         return null;
     }
 
-    // マークアップの GEOMETRYCOLLECTION は中身だけにする(v2.10)
+    // マークアップの GEOMETRYCOLLECTION は中身だけにする(v2.11)
     function rawWkt(f) {
         try { return f.geometry.asWkt(); } catch (e) {}
         return "";
@@ -564,7 +560,7 @@ Item {
     // QgsVectorLayer の changeGeometry / updateFeature は QField から呼べない。
     // FeatureModel に地物を入れ、ジオメトリを差し替えて save() すると書き換わり、
     // 地物 ID はそのまま。QField の「元に戻す」でも戻せた(v0.1 デバッグ版で確認)。
-    // 元の形が GEOMETRYCOLLECTION(マークアップ)なら、包み直して保存する(v2.10)。
+    // 元の形が GEOMETRYCOLLECTION なら、包み直して保存する(マークアップ以外の GeometryCollection 用。v2.11)。
     function replaceGeometry(layer, feature, newWkt) {
         var fm = null;
         if (isCollectionWkt(rawWkt(feature))) {
@@ -590,10 +586,10 @@ Item {
         }
     }
 
-    // ---- マークアップのコレクション(v2.10.1 デバッグ版) ----
-    // v2.10 の実機ログでは、マークアップの仮のレイヤへの保存は成功(commitChanges=true)を返したのに、
-    // 開き直すと元の形のままだった。そこで、保存のあとコレクションの中身(items)を確かめ、
-    // 変わっていなければ replaceItem で直接書き換える(QField のソース 4.4.1 で Q_INVOKABLE を確認、実機未確認)。
+    // ---- マークアップのコレクション(v2.11) ----
+    // 地図で選ぶと、コレクションは仮のレイヤ(memory)として出てくる。そこへ保存すると成功(commitChanges=true)を
+    // 返すのに、マークアップは変わらなかった(v2.10 デバッグ版の実機ログ)。そこで replaceItem で直接書き換える
+    // (v2.10.1 で実機確認)。
     // 仮のレイヤの名前は「Markups: コレクション名」。
     function markupCollectionFor(layer) {
         var ln = String(safe(function () { return layer.name; }));
@@ -618,8 +614,8 @@ Item {
         } catch (e) { log("items exception: " + e); }
         return null;
     }
-    // QField の選択の地物(と仮のレイヤ)は、書き換えたあとも古い形のままだった(v2.10.1 の実機)。
-    // そこで「レイヤ名|地物ID」→ 項目の uuid を覚えておき、次に開いたときはコレクションの今の形を使う(v2.10.2)。
+    // QField の選択の地物(と仮のレイヤ)は、書き換えたあとも古い形のままだった(v2.10.1 デバッグ版の実機)。
+    // そこで「レイヤ名|地物ID」→ 項目の uuid を覚えておき、次に開いたときはコレクションの今の形を使う(v2.10.2 デバッグ版で実機確認)。
     // プロジェクトを開き直すと仮のレイヤは今の中身から作り直されるので、形で探し直せる。
     property var markupUuidMap: ({})
     function markupKeyOf(layer, f) { return safe(function () { return layer.name; }) + "|" + safe(function () { return f.id; }); }
@@ -666,11 +662,9 @@ Item {
         log("Run: mode=" + mode + " roundness=" + roundness + "% divisions=" + n + " thin=" + tol + " minGap=" + minSp + " count=" + s.features.length +
             " layer=" + safe(function () { return layer.name; }) +
             " wkbType=" + safe(function () { return layer.wkbType(); }));
-        log("startEditing=" + safe(function () { return layer.startEditing(); }));
         var done = 0, skipped = 0;
-        // マークアップは replaceItem だけで保存する(v2.10.2)。仮のレイヤへの保存はマークアップに届かなかった(v2.10)
+        // マークアップは replaceItem だけで保存する(v2.11)。仮のレイヤへの保存はマークアップに届かなかった
         if (isMarkupLayer(layer)) {
-            safe(function () { return layer.rollBack(); });
             if (!s.markupCol) attachMarkupItems(s);
             for (var q = 0; q < s.features.length; q++) {
                 try {
@@ -697,6 +691,7 @@ Item {
                                        (mode === "thin" ? "Thinned " : mode === "move" ? "Edited " : "Smoothed ") + done + (skipped ? " (failed " + skipped + ")" : "")));
             return;
         }
+        log("startEditing=" + safe(function () { return layer.startEditing(); }));
         for (var i = 0; i < s.features.length; i++) {
             var f = s.features[i];
             try {
@@ -826,22 +821,17 @@ Item {
         if (crsDiffers) log("Layer CRS differs from project CRS: " + safe(function () { return s.layer.crs.authid; }));
         // 形はパネルを開いたときに 1 回だけ取り出して解析しておく(スライダーを動かすたびに取ると重い)
         previewGeoms = s.features.map(function (f) { return parseWkt(geomWkt(f)); });
-        // マークアップはコレクションの今の形を使う(v2.10.2)
+        // マークアップはコレクションの今の形を使う(v2.11)
         if (isMarkupLayer(s.layer)) {
             attachMarkupItems(s);
             for (var mi = 0; mi < s.features.length; mi++) if (s.markupItems[mi]) previewGeoms[mi] = parseWkt(s.markupItems[mi].wkt);
         }
-        // マークアップの確認用(v2.10 デバッグ版)
+        // 選択の概要(マークアップかどうかなど)
         log("Selection: layer=" + safe(function () { return s.layer.name; }) +
             " markup=" + isMarkupLayer(s.layer) +
             " wkbType=" + safe(function () { return s.layer.wkbType(); }) +
             " crs=" + safe(function () { return s.layer.crs.authid; }) +
-            " editable=" + safe(function () { return s.layer.isEditable(); }) +
             " count=" + s.features.length);
-        for (var di = 0; di < Math.min(3, s.features.length); di++) {
-            var rw = rawWkt(s.features[di]);
-            log("  [" + di + "] raw=" + String(rw).substring(0, 80) + " parsed=" + (previewGeoms[di] ? previewGeoms[di].type : "null"));
-        }
         var op = [];
         previewGeoms.forEach(function (g) { op = op.concat(pathsOfGeom(g)); });
         origPaths = toProject(op);
@@ -1528,7 +1518,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.10.2 デバッグ版", "Vertex Tuner v2.10.2 debug") +
+                text: tl("頂点調整 v2.11", "Vertex Tuner v2.11") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1716,6 +1706,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.10.2 debug loaded");
+        log("Vertex Tuner v2.11 loaded");
     }
 }

@@ -55,8 +55,11 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 
 Note: running it twice on the same feature treats the added points as vertices, so the point count grows. QField's undo reverts the change.
 
+Markups (QField 4.4): markups can be selected and tuned like features. QField's undo does not revert them. After a change QField's selection may still show the old line (the tool works on the new shape; reopening the project clears it).
+
 ## History
 
+- 2026-12-16 v2.11 markups (QField 4.4) can be tuned too
 - 2026-12-14 v2.9.5 "Copy all" in the log no longer leaves the text selected
 - 2026-12-12 v2.9.4 the log starts with the OS, QField version and screen size (#26)
 - 2026-12-12 v2.9.3 fixed the preview and vertex dragging being off when the map is rotated (#25)
