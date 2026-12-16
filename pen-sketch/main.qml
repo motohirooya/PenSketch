@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.40
+// Version: 1.41
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
 //   2026-12-16 v1.40 出力先に QField 4.4 のマークアップ(コレクションごと)を選べる。色は画面左の一覧(10色)から選ぶ
 //                    (デバッグ版 v1.36〜v1.39.2 で実機確認。種別ボタンの一覧はマークアップの線より上に出す)
 //   2026-12-14 v1.35 ペンでスクロール中と慣性で動いている間は、一覧の指用のスクロール(Flickable)を止めておく(離した後の引っかかり対策)
@@ -179,7 +180,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.40 ---",
+      "--- Pen Sketch v1.41 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -977,40 +978,32 @@ Item {
       return;
     }
     var c = cfg[m];
-    if (isMarkup(c.layer) && markupAvailable()) {
-      c.field = "";
-      reloadTypes(m);
-      mode = m;
-      lastDrawMode = m;
-      syncPalette();
-      var mc = markupCollection(false, c.layer);
-      if (!mc && markupUuidOf(c.layer)) {
-        mode = "";
-        syncPalette();
-        toast(tl("マークアップのコレクションが見つかりません", "Markup collection not found"));
-        openSettings(m, true);
-        return;
-      }
-      log(modeName(m) + " on, output=markup");
-      autoCollapse();
-      toast(modeLabel(m) + tl(" オン → マークアップ", " on → Markups") + (mc ? " / " + mc.name : ""));
-      return;
-    }
-    var layer = layerByName(c.layer);
-    if (!layer) {
+    // 出力先を確かめる(v1.41: レイヤとマークアップの分かれ道はここだけ)。使えなければ設定を開く
+    var markup = isMarkup(c.layer) && markupAvailable();
+    var mc = markup ? markupCollection(false, c.layer) : null;
+    var layer = markup ? null : layerByName(c.layer);
+    var missing = markup ? (!mc && markupUuidOf(c.layer) !== "") : !layer;
+    if (missing) {
       mode = "";
       syncPalette();
-      toast(tl(modeLabel(m) + "の出力先レイヤを選んでください", "Choose an output layer for " + modeLabel(m)));
+      toast(markup ? tl("マークアップのコレクションが見つかりません", "Markup collection not found")
+                   : tl(modeLabel(m) + "の出力先レイヤを選んでください", "Choose an output layer for " + modeLabel(m)));
       openSettings(m, true);
       return;
     }
+    if (markup) c.field = "";   // マークアップは種別の代わりに色を選ぶ(reloadTypes)
     reloadTypes(m);
     mode = m;
     lastDrawMode = m;
     syncPalette();
+    autoCollapse();
+    if (markup) {
+      log(modeName(m) + " on, output=markup");
+      toast(modeLabel(m) + tl(" オン → マークアップ", " on → Markups") + (mc ? " / " + mc.name : ""));
+      return;
+    }
     log(modeName(m) + " on, output=" + c.layer + " wkbType=" + safeWkb(layer) +
         " type=" + (c.field === "" ? "(no type)" : c.field + " " + c.items.length + ""));
-    autoCollapse();
     toast(modeLabel(m) + tl(" オン → ", " on → ") + c.layer +
           (c.field === "" ? "" : " / " + c.field + " " + c.items.length + tl("件", " types")) +
           (isLayerVisible(layer) ? "" : tl("(非表示のレイヤです)", " (hidden layer)")));
@@ -1217,19 +1210,23 @@ Item {
       toast(tl("種別が読めていません(長押しで設定)", "Types not loaded (long-press for settings)"));
       return;
     }
-    if (isMarkup(cfg.point.layer)) {
-      var mp = screenToMap(pos);
-      if (mp) saveMarkup("point", [{ x: mp.x, y: mp.y, pt: mp }]);
-      return;
-    }
-    var layer = currentLayer();
-    if (!layer) return;
     var pt = screenToMap(pos);
     if (!pt) return;
-    var c = toLayerCrs([{ x: pt.x, y: pt.y, pt: pt }], layer)[0];
+    saveVerts("point", [{ x: pt.x, y: pt.y, pt: pt }]);
+  }
+
+  // 出力先に保存する入り口(v1.41)。kind: point / line / polygon、verts: プロジェクトCRSの点 [{x,y,pt}]。
+  // 出力先がマークアップならマークアップに、そうでなければレイヤに保存する。保存できたら true
+  function saveVerts(kind, verts) {
+    if (isMarkup(cfg[mode].layer)) return saveMarkup(kind, verts);
+    var layer = currentLayer();
+    if (!layer) return false;
     var t = 0;
     try { t = layer.wkbType(); } catch (e) {}
-    saveFeature(layer, buildPointWkt(c.x, c.y, t));
+    var lv = toLayerCrs(verts, layer);
+    var wkt = kind === "point" ? buildPointWkt(lv[0].x, lv[0].y, t)
+            : kind === "polygon" ? buildPolygonWkt(lv, t) : buildLineWkt(lv, t);
+    return saveFeature(layer, wkt) === true;
   }
 
   // ---- ライン ----
@@ -1291,13 +1288,7 @@ Item {
         return false;
       }
     }
-    if (isMarkup(cfg[mode].layer)) return saveMarkup(isPoly ? "polygon" : "line", verts);
-    var layer = currentLayer();
-    if (!layer) return false;
-    var t = 0;
-    try { t = layer.wkbType(); } catch (e) {}
-    var lv = toLayerCrs(verts, layer);
-    return saveFeature(layer, isPoly ? buildPolygonWkt(lv, t) : buildLineWkt(lv, t)) === true;
+    return saveVerts(isPoly ? "polygon" : "line", verts);
   }
 
   // ---- 頂点を置いて描く(#19) ----
@@ -2254,7 +2245,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.40)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.41)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2404,7 +2395,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.40 loaded");
+    log("Pen Sketch v1.41 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();

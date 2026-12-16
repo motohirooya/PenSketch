@@ -105,6 +105,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-16 v1.41 code cleanup (no change in behavior)
 - 2026-12-16 v1.40 QField 4.4 markups (per collection) can be the output, with the color picked from the list on the left
 - 2026-12-14 v1.35 further reduced the hitch after lifting the pen during a flick (#12)
 - 2026-12-14 v1.34 less of a hitch when the pen lifts off during a flick (#12)

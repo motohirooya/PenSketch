@@ -59,6 +59,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-16 v2.12 code cleanup (no change in behavior)
 - 2026-12-16 v2.11 markups (QField 4.4) can be tuned too
 - 2026-12-14 v2.9.5 "Copy all" in the log no longer leaves the text selected
 - 2026-12-12 v2.9.4 the log starts with the OS, QField version and screen size (#26)
