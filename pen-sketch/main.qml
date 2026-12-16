@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.39.1 (デバッグ版)
+// Version: 1.39.2 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.39.2 (デバッグ版) 種別ボタン(色)の一覧がマークアップの線の下に隠れたのを直した
 //   2026-12-16 v1.39.1 (デバッグ版) markupManager.collection(uuid) を使わない(親の無いコレクションを JS が持ち、消してしまうため)
 //   2026-12-16 v1.39 (デバッグ版) 出力先でマークアップのコレクションを1つずつ選べるようにした
 //   2026-12-16 v1.38.1 (デバッグ版) v1.38 でマークアップの関数を消してしまい、ツールのボタンが効かなかったのを直した
@@ -93,6 +94,14 @@ Item {
 
   property var mainWindow: iface.mainWindow()
   property var mapCanvas: iface.mapCanvas()
+  // 地図の入れ物(mapCanvasContainer)。QField 4.4 のマークアップの線は、地図(iface.mapCanvas())の兄弟として
+  // 後から置かれるため、地図の子にした種別ボタンの一覧がその下に隠れた(v1.39.1 の実機)。一覧はこの入れ物の子にする。
+  // 見つからなければ今までどおり地図(v1.39.2)。
+  property var mapContainer: {
+    var c = null;
+    try { c = iface.findItemByObjectName("mapCanvasContainer"); } catch (e) {}
+    return c ? c : mapCanvas;
+  }
 
   // ---- モード ----
   // "" = オフ / "point" / "line"
@@ -175,7 +184,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.39.1 debug ---",
+      "--- Pen Sketch v1.39.2 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1052,8 +1061,11 @@ Item {
   // ---- 保存 ----
   // 種別ボタンの上か(ボタン操作が下の地図にも届くことがあるため、そこでは描かない)
   function onPalette(pos) {
-    return palette.visible && pos.x >= palette.x && pos.x <= palette.x + palette.width &&
-           pos.y >= palette.y && pos.y <= palette.y + palette.height;
+    if (!palette.visible) return false;
+    // 一覧は地図の入れ物の子(v1.39.2)なので、描画用の層の座標から一覧の座標に直して調べる
+    var q = pos;
+    try { q = palette.mapFromItem(overlay, pos.x, pos.y); } catch (e) { q = { x: pos.x - palette.x, y: pos.y - palette.y }; }
+    return q.x >= 0 && q.x <= palette.width && q.y >= 0 && q.y <= palette.height;
   }
 
   // 今のモードの出力先レイヤ。形が合わなければ null。
@@ -1800,7 +1812,7 @@ Item {
   // ---- 種別ボタン(地図の左側)。「種別なし」のときは出さない ----
   Rectangle {
     id: palette
-    parent: plugin.mapCanvas
+    parent: plugin.mapContainer
     z: 1001
     visible: plugin.showPalette
     // iPhone 横向きでノッチと重ならないよう、QField の安全領域の左の余白(mainWindow.sceneLeftMargin)だけ右へずらす(v1.28)
@@ -2247,7 +2259,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.39.1 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.39.2 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2397,7 +2409,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.39.1 debug loaded");
+    log("Pen Sketch v1.39.2 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
