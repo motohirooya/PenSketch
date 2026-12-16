@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.39.2 (デバッグ版)
+// Version: 1.40
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -34,19 +34,14 @@
 //     ポリゴンは Polygon / MultiPolygon
 //     (Z/M付きは 0 を補う)
 //   - 出力先に「マークアップ: コレクション名」を選ぶと、QField 4.4 のそのマークアップのコレクションに保存する(v1.39)。
-//     コレクションが無いときは「マークアップ(新しいコレクション)」で「Pen Sketch」を作る(v1.36 で実機確認)。色は画面左の一覧(10色)から選ぶ(v1.38)
+//     コレクションが無いときは「マークアップ(新しいコレクション)」で「Pen Sketch」を作る(v1.36 で実機確認)。色は画面左の一覧(10色)から選ぶ(v1.40)
 //   - 他の属性は入力しないので、NOT NULL などの制約は既定値で満たしておくこと
 //   - 座標はプロジェクトCRSで取得する。レイヤCRSが違う場合は変換を試みる(この部分は実機未確認)
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
-//   2026-12-16 v1.39.2 (デバッグ版) 種別ボタン(色)の一覧がマークアップの線の下に隠れたのを直した
-//   2026-12-16 v1.39.1 (デバッグ版) markupManager.collection(uuid) を使わない(親の無いコレクションを JS が持ち、消してしまうため)
-//   2026-12-16 v1.39 (デバッグ版) 出力先でマークアップのコレクションを1つずつ選べるようにした
-//   2026-12-16 v1.38.1 (デバッグ版) v1.38 でマークアップの関数を消してしまい、ツールのボタンが効かなかったのを直した
-//   2026-12-16 v1.38 (デバッグ版) マークアップの色は、種別ボタンと同じく画面左の一覧から選ぶ(10色)
-//   2026-12-16 v1.37 (デバッグ版) マークアップの色を設定で選ぶ(候補は QField のマークアップと同じ色の一覧)
-//   2026-12-16 v1.36 (デバッグ版) 出力先に「マークアップ」(QField 4.4、今のコレクション)を選べるようにした
+//   2026-12-16 v1.40 出力先に QField 4.4 のマークアップ(コレクションごと)を選べる。色は画面左の一覧(10色)から選ぶ
+//                    (デバッグ版 v1.36〜v1.39.2 で実機確認。種別ボタンの一覧はマークアップの線より上に出す)
 //   2026-12-14 v1.35 ペンでスクロール中と慣性で動いている間は、一覧の指用のスクロール(Flickable)を止めておく(離した後の引っかかり対策)
 //   2026-12-14 v1.34 ペンを離した瞬間の引っかかりを減らす(離す直前の速さを、平均ではなく直近の動きを重く見て求める)
 //   2026-12-14 v1.33 ペンの慣性スクロールを画面の描画に合わせたアニメーションにして、引っかかる動きをなくす
@@ -184,7 +179,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.39.2 debug ---",
+      "--- Pen Sketch v1.40 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -458,7 +453,7 @@ Item {
   // 出力先の設定に「マークアップ」を足す。値は markupKey(レイヤ名と重ならない文字)。
   // QField のソース(4.4.1)で確認: context property markupManager、dashBoard.activeCollection、
   // collection.addItem(collection.createItem(label, description, geometry, color))。形は WGS84。
-  // QField の QfMarkupToolbar も同じ方法で追加している。実機は未確認。
+  // QField の QfMarkupToolbar も同じ方法で追加している(v1.36 デバッグ版で実機確認)。
   readonly property string markupKey: "@markup"
   // 色の一覧(v1.38)。種別ボタンと同じく画面左に並べ、選んだ色で描く。選んだ色は typeValue に覚える。
   // QField のマークアップの色(QfProjectUtils.colorPresets、v1.37 の実機ログで ColorBrewer Set1 の 5 色)を先に、
@@ -2259,7 +2254,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.39.2 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.40)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2409,7 +2404,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.39.2 debug loaded");
+    log("Pen Sketch v1.40 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();

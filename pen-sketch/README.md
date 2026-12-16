@@ -68,6 +68,7 @@ If no output layer has been chosen, this screen opens the first time you press t
 - **Output layer** (required): choose a layer that matches the shape
   - Point: Point / MultiPoint, Line: LineString / MultiLineString, Polygon: Polygon / MultiPolygon
   - Hidden layers are listed below the visible ones, marked "(hidden)". The plugin does not change layer visibility, so turn the layer on in the legend to see what you drew
+  - On QField 4.4 and later the list ends with "Markups: collection name". Choose one to draw into that markup collection, picking the color from the list on the left (10 colors). With no collection, "Markups (new collection)" creates one named "Pen Sketch"
 - **Type field**: choose a field with a "Value Map" (see "Preparing in QGIS")
   - A field named `TYPE` is chosen automatically when you choose the layer
   - With "(No type)", only the geometry is saved and no attribute is written
@@ -104,6 +105,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-16 v1.40 QField 4.4 markups (per collection) can be the output, with the color picked from the list on the left
 - 2026-12-14 v1.35 further reduced the hitch after lifting the pen during a flick (#12)
 - 2026-12-14 v1.34 less of a hitch when the pen lifts off during a flick (#12)
 - 2026-12-14 v1.33 smoother momentum scrolling after a pen flick (#12)
