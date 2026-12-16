@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.37 (デバッグ版)
+// Version: 1.38 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -34,12 +34,13 @@
 //     ポリゴンは Polygon / MultiPolygon
 //     (Z/M付きは 0 を補う)
 //   - 出力先に「マークアップ」を選ぶと、QField 4.4 のマークアップ(今のコレクション)に保存する。
-//     コレクションが無ければ「Pen Sketch」を作る(v1.36 で実機確認)。色は設定で選ぶ(v1.37)
+//     コレクションが無ければ「Pen Sketch」を作る(v1.36 で実機確認)。色は画面左の一覧(10色)から選ぶ(v1.38)
 //   - 他の属性は入力しないので、NOT NULL などの制約は既定値で満たしておくこと
 //   - 座標はプロジェクトCRSで取得する。レイヤCRSが違う場合は変換を試みる(この部分は実機未確認)
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.38 (デバッグ版) マークアップの色は、種別ボタンと同じく画面左の一覧から選ぶ(10色)
 //   2026-12-16 v1.37 (デバッグ版) マークアップの色を設定で選ぶ(候補は QField のマークアップと同じ色の一覧)
 //   2026-12-16 v1.36 (デバッグ版) 出力先に「マークアップ」(QField 4.4、今のコレクション)を選べるようにした
 //   2026-12-14 v1.35 ペンでスクロール中と慣性で動いている間は、一覧の指用のスクロール(Flickable)を止めておく(離した後の引っかかり対策)
@@ -98,11 +99,10 @@ Item {
   // layer: 出力先レイヤ名(""=未選択) / field: 種別フィールド名(""=種別なし)
   // typeValue: 最後に選んだ種別の値 / items: 種別の一覧 / sel: 選んでいる種別の番号
   property var cfg: ({
-    // color: マークアップに描くときの色(""=一覧の最初の色、v1.37)
-    point: { layer: "", field: "", typeValue: "", items: [], sel: -1, color: "" },
+    point: { layer: "", field: "", typeValue: "", items: [], sel: -1 },
     // draw: 描き方 "free"(フリーハンド)/ "vertex"(頂点を置く、#19)
-    line:  { layer: "", field: "", typeValue: "", items: [], sel: -1, draw: "free", color: "" },
-    polygon: { layer: "", field: "", typeValue: "", items: [], sel: -1, draw: "free", color: "" },
+    line:  { layer: "", field: "", typeValue: "", items: [], sel: -1, draw: "free" },
+    polygon: { layer: "", field: "", typeValue: "", items: [], sel: -1, draw: "free" },
     // 範囲選択: target "output"=最後に使った描画モードの出力先 / "layer"=layer で選んだレイヤ
     select: { target: "output", layer: "", items: [], sel: -1, field: "" }
   })
@@ -172,7 +172,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.37 debug ---",
+      "--- Pen Sketch v1.38 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -442,49 +442,25 @@ Item {
   // collection.addItem(collection.createItem(label, description, geometry, color))。形は WGS84。
   // QField の QfMarkupToolbar も同じ方法で追加している。実機は未確認。
   readonly property string markupKey: "@markup"
-  // 色の候補。QField のマークアップのツールバーと同じ QfProjectUtils.colorPresets(qgisProject)
-  // (QField 4.4.1 のソースで確認、v1.37 デバッグ版で実機確認中)。読めなければ赤だけ。
-  function markupColors() {
+  // 色の一覧(v1.38)。種別ボタンと同じく画面左に並べ、選んだ色で描く。選んだ色は typeValue に覚える。
+  // QField のマークアップの色(QfProjectUtils.colorPresets、v1.37 の実機ログで ColorBrewer Set1 の 5 色)を先に、
+  // 残りを Set1 の残りと黒で埋めて 10 色にする。
+  readonly property var markupBaseColors: ["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00",
+                                           "#ffff33", "#a65628", "#f781bf", "#999999", "#000000"]
+  function markupColorItems() {
     var out = [];
+    function add(c) {
+      c = String(c).toLowerCase();
+      if (out.length >= 10 || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(c)) return;
+      for (var k = 0; k < out.length; k++) if (out[k].value === c) return;
+      out.push({ label: c, value: c, icon: "", swatch: c });
+    }
     try {
       var ps = QfProjectUtils.colorPresets(qgisProject);
-      for (var i = 0; i < ps.length; i++) out.push(String(ps[i]));
+      for (var i = 0; i < ps.length; i++) add(ps[i]);
     } catch (e) { log("colorPresets exception: " + e); }
-    if (out.length === 0) out.push("#e53935");
+    for (var j = 0; j < markupBaseColors.length; j++) add(markupBaseColors[j]);
     return out;
-  }
-  function markupColorFor(m) {
-    var cs = markupColors();
-    var c = cfg[m] ? cfg[m].color : "";
-    return c && cs.indexOf(c) >= 0 ? c : cs[0];
-  }
-  function isMarkup(name) { return name === markupKey; }
-  function markupAvailable() {
-    try { return typeof markupManager !== "undefined" && markupManager !== null; } catch (e) { return false; }
-  }
-  // 今のコレクション。無ければ最初のもの。create なら「Pen Sketch」を作る。
-  function markupCollection(create) {
-    var col = null, how = "";
-    var db = null;
-    try { db = iface.findItemByObjectName("dashBoard"); } catch (e) {}
-    try { if (db && db.activeCollection) { col = db.activeCollection; how = "active"; } } catch (e1) { log("activeCollection exception: " + e1); }
-    if (!col) {
-      try {
-        var cs = markupManager.collections;
-        if (cs && cs.length > 0) { col = cs[0]; how = "first"; }
-      } catch (e2) { log("markupManager.collections exception: " + e2); }
-    }
-    if (!col && create) {
-      try {
-        var uuid = markupManager.createCollection("Pen Sketch");
-        col = markupManager.collection(uuid);
-        how = "created " + uuid;
-        try { if (db && col) db.activeCollection = col; } catch (e3) { log("Setting activeCollection failed: " + e3); }
-      } catch (e4) { log("createCollection exception: " + e4); }
-    }
-    log("Markup collection: " + (col ? safe(function() { return col.name; }) + " (" + how + ", count=" + safe(function() { return col.count; }) + ")" : "none") +
-        " / collections=" + safe(function() { return markupManager.collectionNames.join("|"); }));
-    return col;
   }
   // verts: プロジェクトCRSの点 [{x,y,pt}]。kind: point / line / polygon。保存できたら true
   function saveMarkup(kind, verts) {
@@ -507,8 +483,8 @@ Item {
               : kind === "polygon" ? buildPolygonWkt(out, 3) : buildLineWkt(out, 2);
       log("Markup save: " + kind + " " + pc.authid + " -> " + safe(function() { return wgs.authid; }) + " " + wkt.substring(0, 80));
       var geom = GeometryUtils.createGeometryFromWkt(wkt);
-      var color = markupColorFor(mode);
-      log("Markup color: " + color + " (presets " + markupColors().join(",") + ")");
+      var color = (selectedIndex >= 0 && selectedIndex < typeItems.length && typeItems[selectedIndex].swatch) ? typeItems[selectedIndex].swatch : markupBaseColors[0];
+      log("Markup color: " + color);
       var item = col.createItem("", "", geom, color);
       var uuid = col.addItem(item);
       log("addItem uuid=" + uuid + " count=" + safe(function() { return col.count; }));
@@ -633,7 +609,6 @@ Item {
       storeSet(m, "field", cfg[m].field);
       storeSet(m, "type", cfg[m].typeValue);
       if (m !== "point") storeSet(m, "draw", cfg[m].draw);
-      storeSet(m, "color", cfg[m].color);
     }
     try { store.sync(); } catch (e) {}
   }
@@ -649,7 +624,6 @@ Item {
       c.layer = storeGet(ms[i], "layer", "");
       c.field = storeGet(ms[i], "field", "");
       c.typeValue = storeGet(ms[i], "type", "");
-      c.color = storeGet(ms[i], "color", "");
       if (ms[i] !== "point") c.draw = storeGet(ms[i], "draw", "free") === "vertex" ? "vertex" : "free";
       c.items = [];
       c.sel = -1;
@@ -759,10 +733,11 @@ Item {
     var c = mode !== "" ? cfg[mode] : null;
     typeItems = c ? c.items : [];
     selectedIndex = c ? c.sel : -1;
-    showPalette = !!(c && mode !== "select" && c.field !== "");
+    var mk = !!(c && mode !== "select" && isMarkup(c.layer));
+    showPalette = !!(c && mode !== "select" && (c.field !== "" || mk));
     var all = typeItems.length > 0;
     for (var i = 0; i < typeItems.length; i++) if (!typeItems[i].icon) { all = false; break; }
-    iconOnly = showSymbols && all;
+    iconOnly = (showSymbols && all) || mk;   // マークアップの色は色の丸だけ(v1.38)
     var vm = (mode === "line" || mode === "polygon") && cfg[mode].draw === "vertex";
     if (vm !== vertexMode) { vertexMode = vm; if (!vm) clearVertices(); }
   }
@@ -848,7 +823,12 @@ Item {
     var c = cfg[m];
     c.items = [];
     c.sel = -1;
-    if (c.field !== "") {
+    if (isMarkup(c.layer)) {
+      // マークアップは色を選ぶ(v1.38)
+      c.items = markupColorItems();
+      c.sel = 0;
+      for (var mi = 0; mi < c.items.length; mi++) if (c.items[mi].value === c.typeValue) { c.sel = mi; break; }
+    } else if (c.field !== "") {
       var maps = scanValueMaps(layerByName(c.layer));
       c.items = maps[c.field] || [];
       c.sel = c.items.length > 0 ? 0 : -1;
@@ -1833,6 +1813,17 @@ Item {
             border.color: "white"
             border.width: index === plugin.selectedIndex ? 2 : 0
             property string iconUrl: plugin.showSymbols && plugin.typeItems[index] && plugin.typeItems[index].icon ? plugin.typeItems[index].icon : ""
+            // マークアップの色の丸(v1.38)
+            Rectangle {
+              visible: !!(plugin.typeItems[index] && plugin.typeItems[index].swatch)
+              anchors.centerIn: parent
+              width: 28
+              height: 28
+              radius: 14
+              color: visible ? plugin.typeItems[index].swatch : "transparent"
+              border.color: "white"
+              border.width: 1
+            }
             // シンボルの絵(凡例から読めたときだけ)
             Image {
               id: symImage
@@ -2098,13 +2089,7 @@ Item {
       layerCombo.currentIndex = li >= 0 ? li + 1 : 0;
       refreshFields(layerCombo.currentIndex, c.field);
       drawCombo.currentIndex = c.draw === "vertex" ? 1 : 0;
-      colorList = plugin.markupColors();
-      var ci = colorList.indexOf(plugin.markupColorFor(editMode));
-      colorCombo.currentIndex = ci >= 0 ? ci : 0;
-      markupChosen = plugin.isMarkup(c.layer);
     }
-    property var colorList: []
-    property bool markupChosen: false
 
     onRejected: autoStart = false
 
@@ -2124,7 +2109,6 @@ Item {
       c.layer = layerCombo.currentIndex > 0 ? layerNames[layerCombo.currentIndex - 1] : "";
       c.field = fieldCombo.currentIndex > 0 ? fieldList[fieldCombo.currentIndex - 1] : "";
       if (editMode !== "point") c.draw = drawCombo.currentIndex === 1 ? "vertex" : "free";
-      if (plugin.isMarkup(c.layer) && colorCombo.currentIndex >= 0) c.color = colorList[colorCombo.currentIndex] || "";
       plugin.log("Settings changed (" + plugin.modeName(editMode) + "): output=" + (c.layer || "not selected") +
                  " type=" + (c.field || "(no type)") + (editMode !== "point" ? " draw=" + c.draw : ""));
       plugin.reloadTypes(editMode);
@@ -2164,10 +2148,7 @@ Item {
         visible: settingsDialog.editMode !== "select"
         Layout.fillWidth: true
         // レイヤを選び直したら、値マップのある TYPE フィールドがあれば自動でセットする
-        onActivated: {
-          settingsDialog.refreshFields(currentIndex, "TYPE");
-          settingsDialog.markupChosen = currentIndex > 0 && plugin.isMarkup(settingsDialog.layerNames[currentIndex - 1]);
-        }
+        onActivated: settingsDialog.refreshFields(currentIndex, "TYPE")
       }
       Label {
         visible: settingsDialog.editMode !== "select" && settingsDialog.layerNames.length === 0
@@ -2175,30 +2156,6 @@ Item {
         wrapMode: Text.WordWrap
         color: "red"
         text: plugin.tl(plugin.modeLabel(settingsDialog.editMode) + "レイヤがありません。", "No " + plugin.modeLabel(settingsDialog.editMode).toLowerCase() + " layer in this project.")
-      }
-
-      // マークアップの色(v1.37)。マークアップを選んだときだけ出す
-      Label { visible: settingsDialog.editMode !== "select" && settingsDialog.markupChosen; text: plugin.tl("色", "Color") }
-      ComboBox {
-        id: colorCombo
-        visible: settingsDialog.editMode !== "select" && settingsDialog.markupChosen
-        Layout.fillWidth: true
-        model: settingsDialog.colorList
-        delegate: ItemDelegate {
-          width: colorCombo.width
-          contentItem: Rectangle { implicitHeight: 24; radius: 4; color: modelData; border.color: "#888" }
-        }
-        contentItem: Item {
-          implicitHeight: 32
-          Rectangle {
-            anchors.fill: parent
-            anchors.margins: 6
-            anchors.rightMargin: 36
-            radius: 4
-            border.color: "#888"
-            color: colorCombo.currentIndex >= 0 && colorCombo.currentIndex < settingsDialog.colorList.length ? settingsDialog.colorList[colorCombo.currentIndex] : "transparent"
-          }
-        }
       }
 
       Label { visible: settingsDialog.editMode !== "select"; text: plugin.tl("種別フィールド(値マップ)", "Type field (Value Map)") }
@@ -2223,7 +2180,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.37 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.38 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2373,7 +2330,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.37 debug loaded");
+    log("Pen Sketch v1.38 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
