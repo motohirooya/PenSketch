@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.41
+// Version: 1.42 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.42 (デバッグ版) 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ
 //   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
 //   2026-12-16 v1.40 出力先に QField 4.4 のマークアップ(コレクションごと)を選べる。色は画面左の一覧(10色)から選ぶ
 //                    (デバッグ版 v1.36〜v1.39.2 で実機確認。種別ボタンの一覧はマークアップの線より上に出す)
@@ -180,7 +181,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.41 ---",
+      "--- Pen Sketch v1.42 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -971,7 +972,7 @@ Item {
       }
       mode = "select";
       syncPalette();
-      if (!isLayerVisible(sl)) toast(tl("注意: 対象レイヤ「" + sl.name + "」は非表示です", "Note: target layer \"" + sl.name + "\" is hidden"));
+      if (!sl.isMarkupTarget && !isLayerVisible(sl)) toast(tl("注意: 対象レイヤ「" + sl.name + "」は非表示です", "Note: target layer \"" + sl.name + "\" is hidden"));
       log("Select on, target=" + sl.name + " (" + (cfg.select.target === "output" ? "output: " + modeName(lastDrawMode) : "chosen layer") + ")");
       toast(tl("範囲選択 オン → ", "Select on → ") + sl.name);
       autoCollapse();
@@ -1335,9 +1336,38 @@ Item {
 
   // ---- 範囲選択 ----
   // 対象レイヤ。「出力先」なら最後に使った描画モードの出力先、「レイヤ」なら選んだレイヤ。
+  // 出力先がマークアップなら { isMarkupTarget: true, name, col }(v1.42)。レイヤは選ぶ直前に markupSelectLayer で取る。
   function selectLayer() {
     if (cfg.select.target === "layer") return layerByName(cfg.select.layer);
-    return layerByName(cfg[lastDrawMode].layer);
+    var out = cfg[lastDrawMode].layer;
+    if (isMarkup(out) && markupAvailable()) {
+      var col = markupCollection(false, out);
+      return col ? { isMarkupTarget: true, name: tl("マークアップ: ", "Markups: ") + col.name, col: col } : null;
+    }
+    return layerByName(out);
+  }
+  // マークアップのコレクションの仮のレイヤ(memory、EPSG:4326)を取る(v1.42 デバッグ版、実機確認中)。
+  // QField の地物一覧のモデルに setFeatures(collection) で全部を入れ、1件選んで selectedLayer から取る。
+  // 仮のレイヤはマークアップを足すたびに作り直されるので、選ぶたびに取り直す。
+  function markupSelectLayer(col) {
+    var fm = featureFormAndModel();
+    var model = fm.model;
+    if (!model) return null;
+    var vl = null;
+    try {
+      resetFeatureForm(fm, "markup layer lookup");
+      model.setFeatures(col);
+      var n = model.rowCount();
+      log("Markup select: setFeatures(collection) rows=" + n);
+      if (n > 0) {
+        model.clearSelection();
+        model.toggleSelectedItem(0);
+        vl = model.selectedLayer;
+        model.clearSelection();
+      }
+    } catch (e) { log("Markup select: lookup exception: " + e); }
+    log("Markup select: layer=" + (vl ? safe(function() { return vl.name; }) + " crs=" + safe(function() { return vl.crs.authid; }) : "none"));
+    return vl;
   }
 
   // ベクタレイヤ名の一覧(範囲選択の対象用。非表示も含む)。
@@ -1376,6 +1406,10 @@ Item {
     var hit = findSelfIntersection(sv);
     if (hit) log("Selection area self-intersects -> fixed with make_valid");
     var layer = selectLayer();
+    if (layer && layer.isMarkupTarget) {
+      layer = markupSelectLayer(layer.col);
+      if (!layer) { resetFeatureForm(featureFormAndModel(), "no markups"); toast(tl("範囲選択: 0件", "Select: 0 features")); return; }
+    }
     if (!layer) { toast(tl("範囲選択の対象レイヤが見つかりません", "Select target layer not found")); return; }
     var lv = toLayerCrs(verts, layer);
     var parts = [];
@@ -2245,7 +2279,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.41)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2395,7 +2429,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.41 loaded");
+    log("Pen Sketch v1.42 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
