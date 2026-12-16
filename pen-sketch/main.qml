@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.38.1 (デバッグ版)
+// Version: 1.39 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -33,13 +33,14 @@
 //   - ポイントの出力先は Point / MultiPoint、ラインは LineString / MultiLineString、
 //     ポリゴンは Polygon / MultiPolygon
 //     (Z/M付きは 0 を補う)
-//   - 出力先に「マークアップ」を選ぶと、QField 4.4 のマークアップ(今のコレクション)に保存する。
-//     コレクションが無ければ「Pen Sketch」を作る(v1.36 で実機確認)。色は画面左の一覧(10色)から選ぶ(v1.38)
+//   - 出力先に「マークアップ: コレクション名」を選ぶと、QField 4.4 のそのマークアップのコレクションに保存する(v1.39)。
+//     コレクションが無いときは「マークアップ(新しいコレクション)」で「Pen Sketch」を作る(v1.36 で実機確認)。色は画面左の一覧(10色)から選ぶ(v1.38)
 //   - 他の属性は入力しないので、NOT NULL などの制約は既定値で満たしておくこと
 //   - 座標はプロジェクトCRSで取得する。レイヤCRSが違う場合は変換を試みる(この部分は実機未確認)
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.39 (デバッグ版) 出力先でマークアップのコレクションを1つずつ選べるようにした
 //   2026-12-16 v1.38.1 (デバッグ版) v1.38 でマークアップの関数を消してしまい、ツールのボタンが効かなかったのを直した
 //   2026-12-16 v1.38 (デバッグ版) マークアップの色は、種別ボタンと同じく画面左の一覧から選ぶ(10色)
 //   2026-12-16 v1.37 (デバッグ版) マークアップの色を設定で選ぶ(候補は QField のマークアップと同じ色の一覧)
@@ -173,7 +174,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.38.1 debug ---",
+      "--- Pen Sketch v1.39 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -433,7 +434,13 @@ Item {
     for (var i = 0; i < all.length; i++) {
       try { if (wkbMatches(m, all[i].layer.wkbType())) names.push(all[i].name); } catch (e) {}
     }
-    if (markupAvailable()) names.push(markupKey);   // QField 4.4 のマークアップ(v1.36)
+    // QField 4.4 のマークアップ。コレクションごとに「@markup:uuid」(v1.39)。無ければ新しく作る用の「@markup」
+    if (markupAvailable()) {
+      var cs = [];
+      try { cs = markupManager.collections; } catch (e2) { log("markupManager.collections exception: " + e2); }
+      for (var j = 0; j < cs.length; j++) { try { names.push(markupKey + ":" + cs[j].uuid); } catch (e3) {} }
+      if (cs.length === 0) names.push(markupKey);
+    }
     return names;
   }
 
@@ -463,12 +470,25 @@ Item {
     for (var j = 0; j < markupBaseColors.length; j++) add(markupBaseColors[j]);
     return out;
   }
-  function isMarkup(name) { return name === markupKey; }
+  function isMarkup(name) { return name === markupKey || String(name).indexOf(markupKey + ":") === 0; }
+  function markupUuidOf(name) { return String(name).indexOf(markupKey + ":") === 0 ? String(name).substring(markupKey.length + 1) : ""; }
+  function markupByUuid(uuid) {
+    if (!uuid) return null;
+    try { return markupManager.collection(uuid); } catch (e) { log("markupManager.collection exception: " + e); }
+    return null;
+  }
   function markupAvailable() {
     try { return typeof markupManager !== "undefined" && markupManager !== null; } catch (e) { return false; }
   }
   // 今のコレクション。無ければ最初のもの。create なら「Pen Sketch」を作る。
-  function markupCollection(create) {
+  // name が「@markup:uuid」ならそのコレクション(消えていれば null)。「@markup」なら以下の順(v1.36 の動き)。
+  function markupCollection(create, name) {
+    var uid = markupUuidOf(name || "");
+    if (uid) {
+      var cu = markupByUuid(uid);
+      log("Markup collection: " + (cu ? safe(function() { return cu.name; }) + " (chosen, count=" + safe(function() { return cu.count; }) + ")" : "not found " + uid));
+      return cu;
+    }
     var col = null, how = "";
     var db = null;
     try { db = iface.findItemByObjectName("dashBoard"); } catch (e) {}
@@ -498,8 +518,8 @@ Item {
       log("Edit mode: not adding");
       return false;
     }
-    var col = markupCollection(true);
-    if (!col) { toast(tl("マークアップのコレクションがありません", "No markup collection")); return false; }
+    var col = markupCollection(true, cfg[mode].layer);
+    if (!col) { toast(tl("マークアップのコレクションが見つかりません(長押しで設定)", "Markup collection not found (long-press for settings)")); return false; }
     try {
       var pc = mapCanvas.mapSettings.destinationCrs;
       var wgs = CoordinateReferenceSystemUtils.wgs84Crs();
@@ -539,7 +559,11 @@ Item {
   function layerLabels(names) {
     var out = [];
     for (var i = 0; i < names.length; i++) {
-      if (isMarkup(names[i])) { out.push(tl("マークアップ(今のコレクション)", "Markups (current collection)")); continue; }
+      if (isMarkup(names[i])) {
+        var mc = markupByUuid(markupUuidOf(names[i]));
+        out.push(mc ? tl("マークアップ: ", "Markups: ") + mc.name : tl("マークアップ(新しいコレクション)", "Markups (new collection)"));
+        continue;
+      }
       var l = layerByName(names[i]);
       out.push(names[i] + (l && !isLayerVisible(l) ? tl("(非表示)", " (hidden)") : ""));
     }
@@ -948,7 +972,14 @@ Item {
       mode = m;
       lastDrawMode = m;
       syncPalette();
-      var mc = markupCollection(false);
+      var mc = markupCollection(false, c.layer);
+      if (!mc && markupUuidOf(c.layer)) {
+        mode = "";
+        syncPalette();
+        toast(tl("マークアップのコレクションが見つかりません", "Markup collection not found"));
+        openSettings(m, true);
+        return;
+      }
       log(modeName(m) + " on, output=markup");
       autoCollapse();
       toast(modeLabel(m) + tl(" オン → マークアップ", " on → Markups") + (mc ? " / " + mc.name : ""));
@@ -2209,7 +2240,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.38.1 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.39 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2359,7 +2390,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.38.1 debug loaded");
+    log("Pen Sketch v1.39 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
