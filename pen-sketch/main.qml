@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.35
+// Version: 1.36 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -33,11 +33,14 @@
 //   - ポイントの出力先は Point / MultiPoint、ラインは LineString / MultiLineString、
 //     ポリゴンは Polygon / MultiPolygon
 //     (Z/M付きは 0 を補う)
+//   - 出力先に「マークアップ」を選ぶと、QField 4.4 のマークアップ(今のコレクション)に保存する。
+//     コレクションが無ければ「Pen Sketch」を作る。色は赤(v1.36、実機確認中)
 //   - 他の属性は入力しないので、NOT NULL などの制約は既定値で満たしておくこと
 //   - 座標はプロジェクトCRSで取得する。レイヤCRSが違う場合は変換を試みる(この部分は実機未確認)
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-16 v1.36 (デバッグ版) 出力先に「マークアップ」(QField 4.4、今のコレクション)を選べるようにした
 //   2026-12-14 v1.35 ペンでスクロール中と慣性で動いている間は、一覧の指用のスクロール(Flickable)を止めておく(離した後の引っかかり対策)
 //   2026-12-14 v1.34 ペンを離した瞬間の引っかかりを減らす(離す直前の速さを、平均ではなく直近の動きを重く見て求める)
 //   2026-12-14 v1.33 ペンの慣性スクロールを画面の描画に合わせたアニメーションにして、引っかかる動きをなくす
@@ -167,7 +170,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.35 ---",
+      "--- Pen Sketch v1.36 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -427,7 +430,76 @@ Item {
     for (var i = 0; i < all.length; i++) {
       try { if (wkbMatches(m, all[i].layer.wkbType())) names.push(all[i].name); } catch (e) {}
     }
+    if (markupAvailable()) names.push(markupKey);   // QField 4.4 のマークアップ(v1.36)
     return names;
+  }
+
+  // ---- マークアップ(QField 4.4、v1.36 デバッグ版) ----
+  // 出力先の設定に「マークアップ」を足す。値は markupKey(レイヤ名と重ならない文字)。
+  // QField のソース(4.4.1)で確認: context property markupManager、dashBoard.activeCollection、
+  // collection.addItem(collection.createItem(label, description, geometry, color))。形は WGS84。
+  // QField の QfMarkupToolbar も同じ方法で追加している。実機は未確認。
+  readonly property string markupKey: "@markup"
+  property string markupColor: "#e53935"
+  function isMarkup(name) { return name === markupKey; }
+  function markupAvailable() {
+    try { return typeof markupManager !== "undefined" && markupManager !== null; } catch (e) { return false; }
+  }
+  // 今のコレクション。無ければ最初のもの。create なら「Pen Sketch」を作る。
+  function markupCollection(create) {
+    var col = null, how = "";
+    var db = null;
+    try { db = iface.findItemByObjectName("dashBoard"); } catch (e) {}
+    try { if (db && db.activeCollection) { col = db.activeCollection; how = "active"; } } catch (e1) { log("activeCollection exception: " + e1); }
+    if (!col) {
+      try {
+        var cs = markupManager.collections;
+        if (cs && cs.length > 0) { col = cs[0]; how = "first"; }
+      } catch (e2) { log("markupManager.collections exception: " + e2); }
+    }
+    if (!col && create) {
+      try {
+        var uuid = markupManager.createCollection("Pen Sketch");
+        col = markupManager.collection(uuid);
+        how = "created " + uuid;
+        try { if (db && col) db.activeCollection = col; } catch (e3) { log("Setting activeCollection failed: " + e3); }
+      } catch (e4) { log("createCollection exception: " + e4); }
+    }
+    log("Markup collection: " + (col ? safe(function() { return col.name; }) + " (" + how + ", count=" + safe(function() { return col.count; }) + ")" : "none") +
+        " / collections=" + safe(function() { return markupManager.collectionNames.join("|"); }));
+    return col;
+  }
+  // verts: プロジェクトCRSの点 [{x,y,pt}]。kind: point / line / polygon。保存できたら true
+  function saveMarkup(kind, verts) {
+    if (qfEditing() === true) {
+      toast(tl("QField が編集モードのため追加しません。閲覧モードにしてください", "Not added: QField is in edit mode. Switch to browse mode"));
+      log("Edit mode: not adding");
+      return false;
+    }
+    var col = markupCollection(true);
+    if (!col) { toast(tl("マークアップのコレクションがありません", "No markup collection")); return false; }
+    try {
+      var pc = mapCanvas.mapSettings.destinationCrs;
+      var wgs = CoordinateReferenceSystemUtils.wgs84Crs();
+      var out = [];
+      for (var i = 0; i < verts.length; i++) {
+        var q = GeometryUtils.reprojectPoint(verts[i].pt, pc, wgs);
+        out.push({ x: q.x, y: q.y });
+      }
+      var wkt = kind === "point" ? buildPointWkt(out[0].x, out[0].y, 1)
+              : kind === "polygon" ? buildPolygonWkt(out, 3) : buildLineWkt(out, 2);
+      log("Markup save: " + kind + " " + pc.authid + " -> " + safe(function() { return wgs.authid; }) + " " + wkt.substring(0, 80));
+      var geom = GeometryUtils.createGeometryFromWkt(wkt);
+      var item = col.createItem("", "", geom, markupColor);
+      var uuid = col.addItem(item);
+      log("addItem uuid=" + uuid + " count=" + safe(function() { return col.count; }));
+      if (!uuid) { toast(tl("マークアップに保存できませんでした", "Failed to save the markup")); return false; }
+      return true;
+    } catch (e) {
+      log("Markup save exception: " + e);
+      toast(tl("保存でエラーが起きました", "An error occurred while saving"));
+    }
+    return false;
   }
 
   // 地図に表示中か
@@ -443,6 +515,7 @@ Item {
   function layerLabels(names) {
     var out = [];
     for (var i = 0; i < names.length; i++) {
+      if (isMarkup(names[i])) { out.push(tl("マークアップ(今のコレクション)", "Markups (current collection)")); continue; }
       var l = layerByName(names[i]);
       out.push(names[i] + (l && !isLayerVisible(l) ? tl("(非表示)", " (hidden)") : ""));
     }
@@ -839,6 +912,18 @@ Item {
       return;
     }
     var c = cfg[m];
+    if (isMarkup(c.layer) && markupAvailable()) {
+      c.field = "";
+      reloadTypes(m);
+      mode = m;
+      lastDrawMode = m;
+      syncPalette();
+      var mc = markupCollection(false);
+      log(modeName(m) + " on, output=markup");
+      autoCollapse();
+      toast(modeLabel(m) + tl(" オン → マークアップ", " on → Markups") + (mc ? " / " + mc.name : ""));
+      return;
+    }
     var layer = layerByName(c.layer);
     if (!layer) {
       mode = "";
@@ -1057,6 +1142,11 @@ Item {
       toast(tl("種別が読めていません(長押しで設定)", "Types not loaded (long-press for settings)"));
       return;
     }
+    if (isMarkup(cfg.point.layer)) {
+      var mp = screenToMap(pos);
+      if (mp) saveMarkup("point", [{ x: mp.x, y: mp.y, pt: mp }]);
+      return;
+    }
     var layer = currentLayer();
     if (!layer) return;
     var pt = screenToMap(pos);
@@ -1126,6 +1216,7 @@ Item {
         return false;
       }
     }
+    if (isMarkup(cfg[mode].layer)) return saveMarkup(isPoly ? "polygon" : "line", verts);
     var layer = currentLayer();
     if (!layer) return false;
     var t = 0;
@@ -2077,7 +2168,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.35)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.36 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2227,7 +2318,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.35 loaded");
+    log("Pen Sketch v1.36 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
