@@ -55,10 +55,11 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 
 Note: running it twice on the same feature treats the added points as vertices, so the point count grows. QField's undo reverts the change.
 
-Markups (QField 4.4): markups can be selected and tuned like features. QField's undo does not revert them. After a change QField's selection may still show the old line (the tool works on the new shape; reopening the project clears it).
+Markups (QField 4.4): markups can be selected and tuned like features. QField's undo does not revert them.
 
 ## History
 
+- 2026-12-17 v2.14 no stale selection of the old shape after rewriting a markup
 - 2026-12-17 v2.13 thinning width in 0.2 px steps up to 1 px
 - 2026-12-17 v2.12.2 fixed the thinning width and minimum gap when the layer CRS differs from the project CRS
 - 2026-12-16 v2.12.1 markups stay in place in projects with a projected CRS
