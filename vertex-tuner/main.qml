@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.13
+// Version: 2.14 (デバッグ版)
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -67,6 +67,7 @@
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
+//   2026-12-17 v2.14 (デバッグ版) マークアップを書き換えたあと、古い形の選択(残像)を消す
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
 //                    (投影座標のプロジェクトで地理座標のマークアップを間引くと 2 点になった。実機ログ)
@@ -122,7 +123,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.13 ---",
+            "--- Vertex Tuner v2.14 debug ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -556,6 +557,17 @@ Item {
         try { return f.geometry.asWkt(); } catch (e) {}
         return "";
     }
+    // QField の地物の一覧(選択)を空にして閉じる(Pen Sketch の resetFeatureForm と同じ手順、v2.14)
+    function closeFeatureList(why) {
+        var ff = null, model = null;
+        try { ff = iface.findItemByObjectName("featureForm"); model = ff ? ff.model : null; } catch (e) {}
+        if (!ff || !model) { log("Closing list (" + why + "): featureForm not found"); return; }
+        try { model.clearSelection(); } catch (e1) { log("clearSelection failed: " + e1); }
+        try { ff.multiSelection = false; } catch (e2) { log("multiSelection=false failed: " + e2); }
+        try { model.clear(); } catch (e3) { log("model.clear failed: " + e3); }
+        try { ff.state = "Hidden"; } catch (e4) { log("state=Hidden failed: " + e4); }
+        log("Closing list (" + why + "): state=" + safe(function () { return ff.state; }) + " count=" + safe(function () { return model.count; }));
+    }
     function geomWkt(f) { return unwrapCollection(rawWkt(f)); }
     // 地物の座標系。マークアップの仮のレイヤは CRS が空(authid "")だった(v2.10 / Pen Sketch v1.42 の実機ログ)。
     // マークアップの形は WGS84 で持っている(QField のソース)ので、WGS84 として扱う(v2.12.1)。
@@ -679,6 +691,7 @@ Item {
     // 仮のレイヤへの保存はマークアップに届かなかった)。QField の「元に戻す」では戻せない。
     function markupTarget(s) {
         if (!s.markupCol) attachMarkupItems(s);
+        var last = null;   // 最後に書き換えた項目(仮のレイヤの作り直しに使う)
         return {
             begin: function () {},
             read: function (i) { return s.markupItems[i] ? s.markupItems[i].wkt : null; },
@@ -691,9 +704,20 @@ Item {
                 var chk = markupItemByUuid(s.markupCol, it.uuid);
                 log("[" + i + "] replaceItem " + it.uuid + " -> " + (chk ? countVertices(unwrapCollection(itemWkt(chk))) + " vertices" : "item gone"));
                 it.wkt = wkt;   // パネルを閉じずに続けたとき用
+                if (chk) last = { uuid: it.uuid, item: ni };
                 return !!chk;
             },
-            end: function () {}
+            // 残像を消す(v2.14 デバッグ版)。QField の選択は仮のレイヤの古い形を描き続ける。
+            // 先に地物の一覧(選択)を閉じてから、replaceItem の第3引数 true で仮のレイヤを作り直す。
+            // 一覧を閉じずに作り直すと、消えたレイヤを指して QField が落ちるおそれがある(Pen Sketch v1.42 の実機)。
+            end: function () {
+                if (!last) return;
+                closeFeatureList("after markup rewrite");
+                try {
+                    s.markupCol.replaceItem(last.uuid, last.item, true);
+                    log("Markup layer rebuilt (count=" + safe(function () { return s.markupCol.count; }) + ")");
+                } catch (e) { log("Markup layer rebuild exception: " + e); }
+            }
         };
     }
 
@@ -1554,7 +1578,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.13", "Vertex Tuner v2.13") +
+                text: tl("頂点調整 v2.14 デバッグ版", "Vertex Tuner v2.14 debug") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1742,6 +1766,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.13 loaded");
+        log("Vertex Tuner v2.14 debug loaded");
     }
 }
