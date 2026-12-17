@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.42
+// Version: 1.43
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,8 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-17 v1.43 ツールがオンのまま設定画面を開くと、ペンの操作を描画用の層が取って項目を押せず、後ろの地図に描いていたのを直した
+//                    (設定画面を開いている間は描画用の層を止める。デバッグ版 v1.43 の実機ログで確認)
 //   2026-12-17 v1.42 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ。マークアップは WGS84 として変換する。
 //                    マークアップに描く前に、開いている地物の一覧を閉じる(vt のあと描くと QField が落ちた。デバッグ版 v1.42〜v1.42.2 で実機確認)
 //   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
@@ -142,6 +144,8 @@ Item {
     try { var v = Number(mainWindow.sceneLeftMargin); return isNaN(v) ? 0 : v; } catch (e) { return 0; }
   }
   onLeftSafeMarginChanged: log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")")
+  // 設定画面のどれかを開いているか(v1.43)
+  property bool dialogOpen: settingsDialog.visible || commonDialog.visible || debugDialog.visible
   property var typeItems: []
   property int selectedIndex: -1
   property bool showPalette: false   // 種別フィールドがある(「種別なし」でない)モードのとき true
@@ -182,7 +186,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.42 ---",
+      "--- Pen Sketch v1.43 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1566,7 +1570,8 @@ Item {
     anchors.fill: parent
     z: 1000
     visible: plugin.mode !== ""
-    enabled: plugin.mode !== ""
+    // 設定画面を開いている間は止める(v1.43)。止めないと、画面の項目を押したペンをここが取り、後ろの地図に描いていた
+    enabled: plugin.mode !== "" && !plugin.dialogOpen
     // ペンで押したプラグインのボタン(v1.16)。押している間は描かない
     property var uiButton: null
     // ペンで種別ボタンの一覧をスクロールしているか(v1.30、#12)。一覧の Flickable は指でしか動かないので、
@@ -2289,7 +2294,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.43)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2439,7 +2444,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.42 loaded");
+    log("Pen Sketch v1.43 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();

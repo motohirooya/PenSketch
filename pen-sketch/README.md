@@ -105,6 +105,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-17 v1.43 with a tool on, the pen could not press items in the settings dialogs and drew on the map behind them; fixed
 - 2026-12-17 v1.42 lasso select works on markups; fixed a QField crash when drawing a markup after Vertex Tuner
 - 2026-12-16 v1.41 code cleanup (no change in behavior)
 - 2026-12-16 v1.40 QField 4.4 markups (per collection) can be the output, with the color picked from the list on the left
