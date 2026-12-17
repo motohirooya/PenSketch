@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.14 (デバッグ版)
+// Version: 2.14.1 (デバッグ版)
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -67,6 +67,7 @@
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
+//   2026-12-17 v2.14.1 (デバッグ版) 残像を消したあと、同じマークアップを選び直す
 //   2026-12-17 v2.14 (デバッグ版) マークアップを書き換えたあと、古い形の選択(残像)を消す
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -123,7 +124,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.14 debug ---",
+            "--- Vertex Tuner v2.14.1 debug ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -568,6 +569,33 @@ Item {
         try { ff.state = "Hidden"; } catch (e4) { log("state=Hidden failed: " + e4); }
         log("Closing list (" + why + "): state=" + safe(function () { return ff.state; }) + " count=" + safe(function () { return model.count; }));
     }
+    // 作り直した仮のレイヤで、書き換えたマークアップを選び直す(v2.14.1 デバッグ版、実機確認中)。
+    // 仮のレイヤは items の順(uuid の順)に地物を足すので、地物 ID は items の何番目か + 1 になるはず
+    // (QField のソース qfmarkupcollection.cpp と memory プロバイダから推定)。ログで確かめる。
+    function reselectMarkups(col, uuids) {
+        var ff = null, model = null;
+        try { ff = iface.findItemByObjectName("featureForm"); model = ff ? ff.model : null; } catch (e) {}
+        if (!ff || !model || uuids.length === 0) return;
+        try {
+            var its = col.items, ids = [];
+            for (var i = 0; i < its.length; i++) if (uuids.indexOf(its[i].uuid) >= 0) ids.push(i + 1);
+            // 仮のレイヤを取る(コレクションを丸ごと一覧に入れて 1 件選ぶ。Pen Sketch v1.42 と同じ方法)
+            model.setFeatures(col);
+            var vl = null;
+            if (model.rowCount() > 0) { model.clearSelection(); model.toggleSelectedItem(0); vl = model.selectedLayer; model.clearSelection(); }
+            if (!vl) { closeFeatureList("reselect: no layer"); log("Reselect: layer not found"); return; }
+            model.setFeatures(vl, "$id IN (" + ids.join(",") + ")");
+            var n = model.rowCount();
+            log("Reselect: ids=" + ids.join(",") + " rows=" + n);
+            if (n === 0) { closeFeatureList("reselect: 0 rows"); return; }
+            ff.state = "FeatureList";
+            ff.multiSelection = true;
+            model.clearSelection();
+            for (var k = 0; k < n; k++) model.toggleSelectedItem(k);
+            log("Reselect: selected " + safe(function () { return model.selectedCount; }) + " / check " +
+                safe(function () { return countVertices(unwrapCollection(model.selectedFeatures[0].geometry.asWkt())); }) + " vertices");
+        } catch (e2) { log("Reselect exception: " + e2); closeFeatureList("reselect failed"); }
+    }
     function geomWkt(f) { return unwrapCollection(rawWkt(f)); }
     // 地物の座標系。マークアップの仮のレイヤは CRS が空(authid "")だった(v2.10 / Pen Sketch v1.42 の実機ログ)。
     // マークアップの形は WGS84 で持っている(QField のソース)ので、WGS84 として扱う(v2.12.1)。
@@ -692,6 +720,7 @@ Item {
     function markupTarget(s) {
         if (!s.markupCol) attachMarkupItems(s);
         var last = null;   // 最後に書き換えた項目(仮のレイヤの作り直しに使う)
+        var uuids = [];    // 書き換えた項目(作り直したあと選び直す、v2.14.1)
         return {
             begin: function () {},
             read: function (i) { return s.markupItems[i] ? s.markupItems[i].wkt : null; },
@@ -704,7 +733,7 @@ Item {
                 var chk = markupItemByUuid(s.markupCol, it.uuid);
                 log("[" + i + "] replaceItem " + it.uuid + " -> " + (chk ? countVertices(unwrapCollection(itemWkt(chk))) + " vertices" : "item gone"));
                 it.wkt = wkt;   // パネルを閉じずに続けたとき用
-                if (chk) last = { uuid: it.uuid, item: ni };
+                if (chk) { last = { uuid: it.uuid, item: ni }; uuids.push(it.uuid); }
                 return !!chk;
             },
             // 残像を消す(v2.14 デバッグ版)。QField の選択は仮のレイヤの古い形を描き続ける。
@@ -716,7 +745,8 @@ Item {
                 try {
                     s.markupCol.replaceItem(last.uuid, last.item, true);
                     log("Markup layer rebuilt (count=" + safe(function () { return s.markupCol.count; }) + ")");
-                } catch (e) { log("Markup layer rebuild exception: " + e); }
+                } catch (e) { log("Markup layer rebuild exception: " + e); return; }
+                reselectMarkups(s.markupCol, uuids);
             }
         };
     }
@@ -1578,7 +1608,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.14 デバッグ版", "Vertex Tuner v2.14 debug") +
+                text: tl("頂点調整 v2.14.1 デバッグ版", "Vertex Tuner v2.14.1 debug") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1766,6 +1796,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.14 debug loaded");
+        log("Vertex Tuner v2.14.1 debug loaded");
     }
 }
