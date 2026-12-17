@@ -1,0 +1,40 @@
+# QField 更新時の対応チェック
+
+QField の新しい版で Pen Sketch(ps)と Vertex Tuner(vt)が壊れていないかを、まずソースで調べる仕組みです。
+プラグインは QField の内部(objectName、QML のプロパティ、C++ の Q_INVOKABLE など)に頼っているため、
+それらが消えたり名前が変わったりすると動かなくなります。
+
+## 中身
+
+- `checks.toml` … ps / vt が使っている QField 内部の要素の一覧(どのファイルで、どの形で探すか)
+- `check.py` … QField のソースを調べて、見つからないものを Markdown で報告する(Python 3.11 以上、追加のライブラリ不要)
+- `manual-checklist.md` … 実機で確かめる項目(Issue に貼られる)
+- `.github/workflows/qfield-compat.yml` … GitHub Actions
+
+## いつ動くか
+
+| きっかけ | 調べる版 | 結果 |
+|---|---|---|
+| 毎日 6:00 JST | QField の最新リリース | その版の Issue がまだ無ければ、報告と実機の確認項目を Issue にする(ラベル `qfield-compat`) |
+| 手動(Actions の Run workflow) | 指定した版(空なら最新) | 同じく Issue にする |
+| dev への push / PR(main.qml か本仕組みを変えたとき) | 最新リリース | 見つからないものがあれば失敗。結果は実行の Summary |
+
+毎日の実行と手動の実行は、GitHub の仕様で **既定ブランチ(main)にこのワークフローがあるときだけ** 動きます。
+
+## 手元で動かす
+
+```sh
+git clone --depth 1 --branch v4.4.1 https://github.com/opengisch/QField.git /tmp/qfield
+python3 tools/qfield-compat/check.py --qfield /tmp/qfield --version v4.4.1
+```
+
+## プラグインを直したら
+
+QField の新しい内部の要素を使い始めたら `checks.toml` に足してください。
+`findItemByObjectName("...")` で探す名前が一覧に無いときは、報告の「注意」に出ます。
+実機で全部確かめた版は `baseline` に書きます(報告に差分のリンクが出ます)。
+
+## 分かること・分からないこと
+
+- 分かる: 名前の削除・改名、ファイルの改名(「ファイルが見つからない」と出る)
+- 分からない: 名前は同じで動きや引数が変わったこと、画面の重なり順など見た目の変化。これは実機で確認します

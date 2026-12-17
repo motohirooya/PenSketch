@@ -1,0 +1,107 @@
+# QField の新しいリリースで Pen Sketch / Vertex Tuner が頼っている内部の要素が
+# 残っているかを調べる。仕組みは tools/qfield-compat/README.md を参照。
+name: QField compatibility
+
+on:
+  schedule:
+    - cron: "0 21 * * *"   # 毎日 6:00 JST(既定ブランチ main にこのファイルがあるときだけ動く)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "調べる QField のタグ(例 v4.5.0)。空なら最新リリース"
+        required: false
+        default: ""
+  push:
+    branches: [dev]
+    paths:
+      - "pen-sketch/main.qml"
+      - "vertex-tuner/main.qml"
+      - "tools/qfield-compat/**"
+      - ".github/workflows/qfield-compat.yml"
+  pull_request:
+    paths:
+      - "pen-sketch/main.qml"
+      - "vertex-tuner/main.qml"
+      - "tools/qfield-compat/**"
+      - ".github/workflows/qfield-compat.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: qfield-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: qfield-compat
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Decide the QField version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          tag="$INPUT_VERSION"
+          if [ -z "$tag" ]; then
+            tag=$(gh api repos/opengisch/QField/releases/latest --jq .tag_name)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          title="QField $tag の対応チェック"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+          # 毎日の実行は、その版の Issue がまだ無いときだけ進める
+          skip=false
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            n=$(gh issue list --label "$LABEL" --state all --limit 200 --json title \
+                  --jq "[.[] | select(.title | startswith(\"$title\"))] | length")
+            [ "$n" != "0" ] && skip=true
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "QField $tag (skip=$skip)"
+
+      - name: Fetch the QField source
+        if: steps.ver.outputs.skip != 'true'
+        run: git clone --quiet --depth 1 --branch "${{ steps.ver.outputs.tag }}" https://github.com/opengisch/QField.git "$RUNNER_TEMP/qfield"
+
+      - name: Static check
+        id: check
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          set +e
+          python3 -I tools/qfield-compat/check.py --qfield "$RUNNER_TEMP/qfield" \
+            --version "${{ steps.ver.outputs.tag }}" --plugins-dir . --report "$RUNNER_TEMP/report.md"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Open an issue for a new release
+        if: steps.ver.outputs.skip != 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: |
+          gh label create "$LABEL" --color 1d76db --description "QField の新しい版への対応チェック" --force
+          {
+            cat "$RUNNER_TEMP/report.md"
+            echo
+            cat tools/qfield-compat/manual-checklist.md
+            echo
+            echo "実行: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > "$RUNNER_TEMP/body.md"
+          title="${{ steps.ver.outputs.title }}"
+          [ "${{ steps.check.outputs.code }}" != "0" ] && title="$title(要対応)"
+          gh issue create --title "$title" --label "$LABEL" --body-file "$RUNNER_TEMP/body.md"
+
+      - name: Fail when something is missing
+        if: steps.ver.outputs.skip != 'true' && steps.check.outputs.code != '0'
+        run: |
+          echo "::error::QField ${{ steps.ver.outputs.tag }} で見つからない要素があります(Summary を参照)"
+          exit 1
