@@ -59,6 +59,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-17 v2.12.2 fixed the thinning width and minimum gap when the layer CRS differs from the project CRS
 - 2026-12-16 v2.12.1 markups stay in place in projects with a projected CRS
 - 2026-12-16 v2.12 code cleanup (no change in behavior)
 - 2026-12-16 v2.11 markups (QField 4.4) can be tuned too

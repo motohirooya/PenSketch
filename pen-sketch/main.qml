@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.42.1 (デバッグ版)
+// Version: 1.42.2 (デバッグ版)
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-17 v1.42.2 (デバッグ版) マークアップに描く前に、開いている地物の一覧を閉じる(落ちる対策、推定)
 //   2026-12-16 v1.42.1 (デバッグ版) 範囲選択でマークアップを選ぶとき、範囲を WGS84 に変換する(仮のレイヤの CRS が空だった)
 //   2026-12-16 v1.42 (デバッグ版) 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ
 //   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
@@ -182,7 +183,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.42.1 debug ---",
+      "--- Pen Sketch v1.42.2 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -549,6 +550,13 @@ Item {
       var color = (selectedIndex >= 0 && selectedIndex < typeItems.length && typeItems[selectedIndex].swatch) ? typeItems[selectedIndex].swatch : markupBaseColors[0];
       log("Markup color: " + color);
       var item = col.createItem("", "", geom, color);
+      // addItem はコレクションの仮のレイヤを作り直す(古いレイヤは消える)。地物の一覧がそのレイヤの地物を
+      // 持ったままだと、消えたレイヤを指して QField が落ちるおそれがある(QField のソースから推定、v1.42.2)。
+      // 一覧が開いていれば先に閉じる。
+      try {
+        var ffm = featureFormAndModel();
+        if (ffm.ff && String(ffm.ff.state) !== "Hidden") resetFeatureForm(ffm, "before adding a markup");
+      } catch (eff) { log("Closing list before markup failed: " + eff); }
       var uuid = col.addItem(item);
       log("addItem uuid=" + uuid + " count=" + safe(function() { return col.count; }));
       if (!uuid) { toast(tl("マークアップに保存できませんでした", "Failed to save the markup")); return false; }
@@ -2282,7 +2290,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42.1 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42.2 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2432,7 +2440,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.42.1 debug loaded");
+    log("Pen Sketch v1.42.2 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
