@@ -37,7 +37,7 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
    - Divisions: how many pieces between two vertices (2-32)
 
    Thin (only removes vertices; no curve):
-   - Thin: removes vertices within this distance (0-20 px on screen) of the line. The ends are kept. 0 shows the original shape and vertices as they are (to check the source). Useful for hand-drawn lines with many vertices
+   - Thin: removes vertices within this distance (0-20 px on screen, in 0.2 px steps up to 1 px) of the line. The ends are kept. 0 shows the original shape and vertices as they are (to check the source). Useful for hand-drawn lines with many vertices
 
    Edit (move, add and delete vertices):
    - Choose "Move", "Add" or "Delete". Move: drag a vertex. Add: tap or drag a segment midpoint (hollow square). Delete: tap a vertex (red). Lines keep at least 2 points and polygons at least 3
