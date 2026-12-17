@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.12.2
+// Version: 2.13
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -67,6 +67,7 @@
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
+//   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
 //                    (投影座標のプロジェクトで地理座標のマークアップを間引くと 2 点になった。実機ログ)
 //   2026-12-16 v2.12.1 マークアップは WGS84 として座標を変換する(仮のレイヤの CRS が空だった。投影座標のプロジェクトでずれないように)
@@ -121,7 +122,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.12.2 ---",
+            "--- Vertex Tuner v2.13 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1268,7 +1269,11 @@ Item {
 
     // 間引きの幅(画面の px)を、今の縮尺での地図単位に直す。
     // レイヤCRSとプロジェクトCRSが違うときは単位が合わないことがある(未対応)。
-    function thinTolerance() { return pxToMap(Math.round(thinSlider.value)); }
+    // 間引きの幅のスライダーは目盛りの番号(0〜24)。1px 以下は 0.2px 刻み、その上は 1px 刻み(v2.13)
+    //   番号 0〜5 → 0, 0.2, … 1.0px、番号 6〜24 → 2〜20px
+    function thinPxOf(i) { i = Math.round(i); return i <= 5 ? Math.round(i * 2) / 10 : i - 4; }
+    function thinIndexOf(px) { px = Number(px) || 0; return px <= 1 ? Math.round(px * 5) : Math.min(24, Math.round(px) + 4); }
+    function thinTolerance() { return pxToMap(thinPxOf(thinSlider.value)); }
     // 画面の px を今の縮尺での、地物の座標の単位に直す(間引きの幅、挿入の最小間隔で使う)。
     // 計算は地物の座標(レイヤの CRS)で行うので、CRS がプロジェクトと違えばレイヤの単位で測る(v2.12.2)。
     // 前はプロジェクトの単位(m)のまま度に使い、間引くと 2 点になった(v2.12.1 の実機)。
@@ -1534,7 +1539,7 @@ Item {
         padding: 12
         onAboutToShow: {
             roundSlider.value = getVal("roundness", 150);
-            thinSlider.value = getVal("thinPx", 3);
+            thinSlider.value = thinIndexOf(getVal("thinPx", 3));
             spaceSlider.value = getVal("minSpacePx", 0);
             divSlider.value = getVal("divisions", 8);
             var md = getVal("mode", 0);
@@ -1549,7 +1554,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.12.2", "Vertex Tuner v2.12.2") +
+                text: tl("頂点調整 v2.13", "Vertex Tuner v2.13") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1616,12 +1621,12 @@ Item {
                     spacing: 6
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: tl("間引き ", "Thin ") + Math.round(thinSlider.value) + "px"; Layout.preferredWidth: 100 }
+                        Label { text: tl("間引き ", "Thin ") + plugin.thinPxOf(thinSlider.value) + "px"; Layout.preferredWidth: 100 }
                         PenButton { text: "−"; flat: true; fontSize: 22; onClicked: thinSlider.step(-1) }
                         BigSlider {
                             id: thinSlider
                             Layout.fillWidth: true
-                            from: 0; to: 20; stepSize: 1; value: 3
+                            from: 0; to: 24; stepSize: 1; value: 7   // 目盛りの番号(thinPxOf で px に直す、v2.13)
                             onValueChanged: plugin.updatePreview()
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: thinSlider.step(1) }
@@ -1682,7 +1687,7 @@ Item {
                     onClicked: {
                         setVal("roundness", Math.round(roundSlider.value));
                         setVal("divisions", Math.round(divSlider.value));
-                        setVal("thinPx", Math.round(thinSlider.value));
+                        setVal("thinPx", plugin.thinPxOf(thinSlider.value));
                         // ポイントで「編集」に固定したときは、ライン・ポリゴン用に覚えたモードを変えない
                         if (!plugin.pointSel) setVal("mode", plugin.toolMode === "thin" ? 1 : plugin.toolMode === "move" ? 2 : 0);
                         var sel = plugin.previewSel;
@@ -1737,6 +1742,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.12.2 loaded");
+        log("Vertex Tuner v2.13 loaded");
     }
 }
