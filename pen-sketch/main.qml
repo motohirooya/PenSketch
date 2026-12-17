@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.42.2 (デバッグ版)
+// Version: 1.42
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,9 +40,8 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
-//   2026-12-17 v1.42.2 (デバッグ版) マークアップに描く前に、開いている地物の一覧を閉じる(落ちる対策、推定)
-//   2026-12-16 v1.42.1 (デバッグ版) 範囲選択でマークアップを選ぶとき、範囲を WGS84 に変換する(仮のレイヤの CRS が空だった)
-//   2026-12-16 v1.42 (デバッグ版) 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ
+//   2026-12-17 v1.42 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ。マークアップは WGS84 として変換する。
+//                    マークアップに描く前に、開いている地物の一覧を閉じる(vt のあと描くと QField が落ちた。デバッグ版 v1.42〜v1.42.2 で実機確認)
 //   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
 //   2026-12-16 v1.40 出力先に QField 4.4 のマークアップ(コレクションごと)を選べる。色は画面左の一覧(10色)から選ぶ
 //                    (デバッグ版 v1.36〜v1.39.2 で実機確認。種別ボタンの一覧はマークアップの線より上に出す)
@@ -183,7 +182,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.42.2 debug ---",
+      "--- Pen Sketch v1.42 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -551,7 +550,7 @@ Item {
       log("Markup color: " + color);
       var item = col.createItem("", "", geom, color);
       // addItem はコレクションの仮のレイヤを作り直す(古いレイヤは消える)。地物の一覧がそのレイヤの地物を
-      // 持ったままだと、消えたレイヤを指して QField が落ちるおそれがある(QField のソースから推定、v1.42.2)。
+      // 持ったままだと、消えたレイヤを指して QField が落ちるおそれがある(vt のあとに描いて落ちた実機の流れから推定。閉じるようにして落ちなくなった、v1.42)。
       // 一覧が開いていれば先に閉じる。
       try {
         var ffm = featureFormAndModel();
@@ -1357,7 +1356,7 @@ Item {
     }
     return layerByName(out);
   }
-  // マークアップのコレクションの仮のレイヤ(memory、EPSG:4326)を取る(v1.42 デバッグ版、実機確認中)。
+  // マークアップのコレクションの仮のレイヤ(memory、EPSG:4326)を取る(v1.42 で実機確認)。
   // QField の地物一覧のモデルに setFeatures(collection) で全部を入れ、1件選んで selectedLayer から取る。
   // 仮のレイヤはマークアップを足すたびに作り直されるので、選ぶたびに取り直す。
   function markupSelectLayer(col) {
@@ -2290,7 +2289,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42.2 debug)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2440,7 +2439,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.42.2 debug loaded");
+    log("Pen Sketch v1.42 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();

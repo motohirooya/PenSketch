@@ -10,14 +10,14 @@ In QField, go to Settings → Plugins → "Install plugin from URL", enter the p
 
 | | Plugin | Version | Install URL |
 | --- | --- | --- | --- |
-| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.41 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
+| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.42 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
 | <img src="images/vertex-tuner-icon.svg" width="32" alt=""> | Vertex Tuner | 2.12.2 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
 
 ## <img src="images/pen-sketch-icon.svg" width="28" alt=""> Pen Sketch
 
 Draw points, lines and polygons with a pen (or a finger) and save them as features without opening the attribute form. You can also pick a type from a Value Map and select features by drawing a lasso.
 
-- Version: 1.41
+- Version: 1.42
 - Details: [pen-sketch](pen-sketch/)
 
 ## <img src="images/vertex-tuner-icon.svg" width="28" alt=""> Vertex Tuner
