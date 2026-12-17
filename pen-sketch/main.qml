@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.42
+// Version: 1.43 debug
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-17 v1.43 デバッグ版: 設定画面の項目がペンで押せないことがある件の調査用に、設定画面でのペンの操作をログに出す
 //   2026-12-17 v1.42 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ。マークアップは WGS84 として変換する。
 //                    マークアップに描く前に、開いている地物の一覧を閉じる(vt のあと描くと QField が落ちた。デバッグ版 v1.42〜v1.42.2 で実機確認)
 //   2026-12-16 v1.41 コードの整理(保存とツールのオンで、レイヤとマークアップの分かれ道を1か所にまとめた。動きは同じ)
@@ -182,7 +183,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.42 ---",
+      "--- Pen Sketch v1.43 debug ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -944,6 +945,28 @@ Item {
     log(who + " asked to turn the tool off: " + modeName(was) + " off" + (dropped > 0 ? " (discarded " + dropped + " unconfirmed vertices)" : ""));
     if (dropped > 0) toast(tl("Pen Sketch の未確定の線を破棄しました", "Pen Sketch: discarded the unfinished shape"));
     return true;
+  }
+
+  // ---- 調査用(v1.43 デバッグ版): 設定画面でのペンの操作 ----
+  function anyDialogOpen() {
+    return settingsDialog.visible || commonDialog.visible || debugDialog.visible;
+  }
+  function itemDesc(it) {
+    if (!it) return "none";
+    var d = String(it).split("(")[0];
+    try { if (it.text !== undefined && it.text !== "") d += " \"" + String(it.text).substring(0, 20) + "\""; } catch (e) {}
+    try { if (it.enabled === false) d += " disabled"; } catch (e2) {}
+    return d;
+  }
+  function dialogPen(name, handler, active) {
+    var pt = handler.point;
+    var pos = pt ? pt.position : null;
+    var host = handler.parent;
+    var hit = null;
+    try { if (pos) hit = host.childAt(pos.x, pos.y); } catch (e) {}
+    log("Pen in " + name + " dialog: " + (active ? "down" : "up") +
+        (pos ? " at " + Math.round(pos.x) + "," + Math.round(pos.y) : "") +
+        " on " + itemDesc(hit) + " grabbed=" + safe(function() { return handler.point.exclusiveGrabber ? String(handler.point.exclusiveGrabber).split("(")[0] : "none"; }));
   }
 
   function toggleMode(m) {
@@ -1709,6 +1732,7 @@ Item {
                        ? (PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesTakeOverByAnything)
                        : PointerHandler.CanTakeOverFromAnything
       onActiveChanged: {
+        if (active && plugin.anyDialogOpen()) plugin.log("Pen reached the drawing layer while a dialog is open (v1.43 debug)");
         if (active) {
           var p = centroid.pressPosition;
           var c = centroid.position;
@@ -2200,7 +2224,8 @@ Item {
       drawCombo.currentIndex = c.draw === "vertex" ? 1 : 0;
     }
 
-    onRejected: autoStart = false
+    onRejected: { autoStart = false; plugin.log("Settings dialog: cancel"); }
+    onOpened: plugin.log("Settings dialog opened (" + plugin.modeName(editMode) + ")")
 
     onAccepted: {
       if (editMode === "select") {
@@ -2234,11 +2259,18 @@ Item {
     ColumnLayout {
       anchors.fill: parent
       spacing: 8
+      PointHandler {
+        id: settingsPenProbe
+        acceptedDevices: PointerDevice.Stylus
+        onActiveChanged: plugin.dialogPen("settings", settingsPenProbe, active)
+      }
 
       // 範囲選択の設定
       Label { visible: settingsDialog.editMode === "select"; text: plugin.tl("対象レイヤ", "Target layer") }
       ComboBox {
         id: targetCombo
+        onPressedChanged: plugin.log("targetCombo pressed=" + pressed)
+        Connections { target: targetCombo.popup; function onOpened() { plugin.log("targetCombo list opened"); } }
         visible: settingsDialog.editMode === "select"
         Layout.fillWidth: true
         model: [plugin.tl("出力先レイヤ(最後に使ったポイント/ライン/ポリゴン)", "Output layer (last used Point/Line/Polygon)"),
@@ -2246,6 +2278,8 @@ Item {
       }
       ComboBox {
         id: selLayerCombo
+        onPressedChanged: plugin.log("selLayerCombo pressed=" + pressed)
+        Connections { target: selLayerCombo.popup; function onOpened() { plugin.log("selLayerCombo list opened"); } }
         visible: settingsDialog.editMode === "select" && targetCombo.currentIndex === 1
         Layout.fillWidth: true
       }
@@ -2254,6 +2288,8 @@ Item {
       Label { visible: settingsDialog.editMode !== "select"; text: plugin.tl("出力先レイヤ(必須)", "Output layer (required)") }
       ComboBox {
         id: layerCombo
+        onPressedChanged: plugin.log("layerCombo pressed=" + pressed)
+        Connections { target: layerCombo.popup; function onOpened() { plugin.log("layerCombo list opened"); } }
         visible: settingsDialog.editMode !== "select"
         Layout.fillWidth: true
         // レイヤを選び直したら、値マップのある TYPE フィールドがあれば自動でセットする
@@ -2268,12 +2304,20 @@ Item {
       }
 
       Label { visible: settingsDialog.editMode !== "select"; text: plugin.tl("種別フィールド(値マップ)", "Type field (Value Map)") }
-      ComboBox { id: fieldCombo; visible: settingsDialog.editMode !== "select"; Layout.fillWidth: true }
+      ComboBox {
+        id: fieldCombo
+        visible: settingsDialog.editMode !== "select"
+        Layout.fillWidth: true
+        onPressedChanged: plugin.log("fieldCombo pressed=" + pressed)
+        Connections { target: fieldCombo.popup; function onOpened() { plugin.log("fieldCombo list opened"); } }
+      }
 
       // 描き方(ライン/ポリゴン、#19)
       Label { visible: settingsDialog.editMode === "line" || settingsDialog.editMode === "polygon"; text: plugin.tl("描き方", "Drawing") }
       ComboBox {
         id: drawCombo
+        onPressedChanged: plugin.log("drawCombo pressed=" + pressed)
+        Connections { target: drawCombo.popup; function onOpened() { plugin.log("drawCombo list opened"); } }
         visible: settingsDialog.editMode === "line" || settingsDialog.editMode === "polygon"
         Layout.fillWidth: true
         model: [plugin.tl("フリーハンド", "Freehand"), plugin.tl("頂点を置く", "Place vertices")]
@@ -2289,7 +2333,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.42)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.43 debug)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2320,13 +2364,19 @@ Item {
         Qt.callLater(function() { plugin.toggleMode(m); });
       }
     }
-    onRejected: { firstRun = false; plugin.pendingStart = ""; }
+    onRejected: { firstRun = false; plugin.pendingStart = ""; plugin.log("Common dialog: cancel"); }
+    onOpened: plugin.log("Common dialog opened")
 
     // 初回の設定画面と共通の設定は同じ画面。設定項目は firstRun で出し分けない
     // (今後足す項目も、そのまま初回にも出る)。初回だけ違うのは、題名・案内文・リセットボタン
     ColumnLayout {
       anchors.fill: parent
       spacing: 8
+      PointHandler {
+        id: commonPenProbe
+        acceptedDevices: PointerDevice.Stylus
+        onActiveChanged: plugin.dialogPen("common", commonPenProbe, active)
+      }
 
       Label {
         visible: commonDialog.firstRun
@@ -2338,6 +2388,7 @@ Item {
       // 入力方法(#14)。オフ(初期値)は指でも描ける。オンはペンだけで描き、指は地図の操作
       CheckBox {
         id: penCheck
+        onClicked: plugin.log("penCheck clicked -> " + checked)
         Layout.fillWidth: true
         text: plugin.tl("ペンを使用する", "Use a pen")
       }
@@ -2352,6 +2403,7 @@ Item {
       }
       CheckBox {
         id: symbolsCheck
+        onClicked: plugin.log("symbolsCheck clicked -> " + checked)
         Layout.fillWidth: true
         text: plugin.tl("種別ボタンに絵を出す", "Show symbols on type buttons")
       }
@@ -2439,7 +2491,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.42 loaded");
+    log("Pen Sketch v1.43 debug loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();
