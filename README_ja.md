@@ -10,21 +10,21 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 | | プラグイン | バージョン | インストール URL |
 | --- | --- | --- | --- |
-| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.44 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
-| <img src="images/vertex-tuner-icon.svg" width="32" alt=""> | Vertex Tuner | 2.16 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
+| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.45 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
+| <img src="images/vertex-tuner-icon.svg" width="32" alt=""> | Vertex Tuner | 2.17 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
 
 ## <img src="images/pen-sketch-icon.svg" width="28" alt=""> Pen Sketch
 
 ペンで描いた点・線・面を、属性フォームなしでそのまま地物として保存します。値マップの種別の選択と、ペンで囲んだ範囲選択もできます。
 
-- バージョン: 1.44
+- バージョン: 1.45
 - 説明: [pen-sketch](pen-sketch/README_ja.md)
 
 ## <img src="images/vertex-tuner-icon.svg" width="28" alt=""> Vertex Tuner
 
 選択したライン・ポリゴンの頂点を調整します。プレビューを見ながら、全頂点を通るベジェ曲線で点を挿入する、頂点を間引く、頂点を動かす・足す・消す(スナップ可)ができます。
 
-- バージョン: 2.16
+- バージョン: 2.17
 - 説明: [vertex-tuner](vertex-tuner/README_ja.md)
 
 ## サンプルプロジェクト

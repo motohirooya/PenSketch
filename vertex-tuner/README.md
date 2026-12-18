@@ -61,6 +61,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-18 v2.17 code cleanup (no change in behavior)
 - 2026-12-18 v2.16 the button is grayed out in QField edit mode; entering edit mode closes the panel
 - 2026-12-18 v2.15 turning on a Pen Sketch tool closes the panel
 - 2026-12-17 v2.14 no stale selection of the old shape after rewriting a markup

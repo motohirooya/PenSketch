@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.16
+// Version: 2.17
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -69,6 +69,7 @@
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
 //   2026-12-18 v2.15 Pen Sketch のツールをオンにすると、このパネルを閉じる(Pen Sketch v1.44 が vertexTunerPanelClose を呼ぶ)
 //   2026-12-18 v2.16 QField の編集モード中はボタンをグレーにして開かない。編集モードに入ったらパネルを閉じる
+//   2026-12-18 v2.17 コードの整理(使っていない関数を消し、同じ関数を1つにまとめた。動きは同じ)
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -125,7 +126,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.16 ---",
+            "--- Vertex Tuner v2.17 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -214,6 +215,8 @@ Item {
     }
 
     function samePt(a, b) { return a[0] === b[0] && a[1] === b[1]; }
+    // 線が閉じているか(始点と終点が同じ)
+    function isClosed(r) { return r.length > 3 && samePt(r[0], r[r.length - 1]); }
 
     // QField 4.4 のマークアップは、形が GEOMETRYCOLLECTION に 1 つ入った形で出てくる
     // (QField のソース qfmarkupcollection.cpp で確認)。中身だけを取り出す(v2.11)。
@@ -343,7 +346,6 @@ Item {
     // プレビューでは WKT の文字列を作らず、これを直接使う(v2.4。文字列の作成と解析が重かった)。
     function mapRings(g, fn) {
         if (!g) return null;
-        function isClosed(r) { return r.length > 3 && samePt(r[0], r[r.length - 1]); }
         var body;
         if (g.type === "LINESTRING") body = fn(g.body, isClosed(g.body));
         else if (g.type === "MULTILINESTRING") body = g.body.map(function (r) { return fn(r, isClosed(r)); });
@@ -378,7 +380,6 @@ Item {
     // 線・輪ごとの { path: 点列, closed: 閉じているか } の一覧(点列は g の中の配列そのもの)
     function pathsInfo(g) {
         if (!g) return [];
-        function isClosed(r) { return r.length > 3 && samePt(r[0], r[r.length - 1]); }
         // ポイントは 1 点の点列として扱う(移動だけに使う。v2.9.1)
         if (g.type === "POINT") return [{ path: g.body, closed: false }];
         if (g.type === "MULTIPOINT") return g.body.map(function (r) { return { path: r, closed: false }; });
@@ -867,16 +868,6 @@ Item {
     // その上に元の線の灰色を描いても隠れてしまう(v1.8 の実機画面)。
     // 赤系と区別できる青にし、元の線は QField の選択表示に任せる(v1.9)
     readonly property string previewColor: "#0a6cff"
-
-    // WKT から線の点列だけを取り出す(輪・パーツごとに 1 本)
-    function pathsOfWkt(wkt) {
-        var g = parseWkt(wkt);
-        if (!g) return [];
-        if (g.type === "LINESTRING") return [g.body];
-        if (g.type === "MULTILINESTRING" || g.type === "POLYGON") return g.body;
-        if (g.type === "MULTIPOLYGON") { var out = []; g.body.forEach(function (p) { p.forEach(function (r) { out.push(r); }); }); return out; }
-        return [];
-    }
 
     // レイヤCRSとプロジェクトCRSが違うときは点ごとに変換する(実機未確認)
     property bool crsDiffers: false
@@ -1622,7 +1613,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.16", "Vertex Tuner v2.16") +
+                text: tl("頂点調整 v2.17", "Vertex Tuner v2.17") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1838,6 +1829,6 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.16 loaded");
+        log("Vertex Tuner v2.17 loaded");
     }
 }

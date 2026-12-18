@@ -105,6 +105,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-18 v1.45 code cleanup (no change in behavior)
 - 2026-12-18 v1.44 turning a tool on closes an open Vertex Tuner panel (Vertex Tuner v2.15 or later)
 - 2026-12-17 v1.43 with a tool on, the pen could not press items in the settings dialogs and drew on the map behind them; fixed
 - 2026-12-17 v1.42 lasso select works on markups; fixed a QField crash when drawing a markup after Vertex Tuner

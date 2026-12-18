@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.44
+// Version: 1.45
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-18 v1.45 コードの整理(使っていない関数を消し、編集モードの判定と言語の判定を1つにまとめた。動きは同じ)
 //   2026-12-18 v1.44 ツールをオンにすると、開いている Vertex Tuner のパネルを閉じる(Vertex Tuner v2.15 以降)
 //   2026-12-17 v1.43 ツールがオンのまま設定画面を開くと、ペンの操作を描画用の層が取って項目を押せず、後ろの地図に描いていたのを直した
 //                    (設定画面を開いている間は描画用の層を止める。デバッグ版 v1.43 の実機ログで確認)
@@ -135,9 +136,6 @@ Item {
     return m === "point" ? "Point" : m === "line" ? "Line" : m === "polygon" ? "Polygon" : m === "select" ? "Select" : "None";
   }
   function inputModeName(m) { return m === "finger" ? "finger too" : "pen"; }
-  function inputModeLabel(m) {
-    return m === "finger" ? tl("指でも描く", "Finger too") : tl("ペンを使用する", "Use a pen");
-  }
 
   // 種別ボタンの表示用(今のモードの設定を写したもの)
   // 画面の安全領域の左の余白(ノッチ)。QField の mainWindow.sceneLeftMargin(無い版では 0)
@@ -187,7 +185,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.44 ---",
+      "--- Pen Sketch v1.45 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -211,36 +209,19 @@ Item {
   property bool isJa: true
   function tl(ja, en) { return isJa ? ja : en; }   // (t だとローカル変数 t と衝突するため tl)
 
-  // 言語の読み方を順に試し、結果をログに出す(実機で確認するため)
-  // 実機では QField の設定値 customLanguage が読めた(v0.17)。
-  // QField で言語を変えてもプラグインは読み直されないので、ボタンを押したときなどに呼んで反映する。
-  property string langCode: ""
-  property bool langLogged: false
+  // 言語を読む。実機では QField の設定値 customLanguage が読めた(v0.17)。読めなければ Qt の言語。
+  // QField で言語を変えてもプラグインは読み直されないので、起動時とボタンを押したときなどに呼んで反映する。
+  property string langCode: "\u0000"   // 起動時に必ず一度判定するため、ありえない値から始める
 
   function refreshLanguage() {
     var lang = "";
     try { lang = String(settings.value("customLanguage", "") || ""); } catch (e) {}
     if (lang === "") { try { lang = String(Qt.uiLanguage || ""); } catch (e1) {} }
+    if (lang === "") { try { lang = String(Qt.locale().uiLanguages[0] || ""); } catch (e3) {} }
     if (lang === "") { try { lang = String(Qt.locale().name || ""); } catch (e2) {} }
     if (lang === langCode) return;
     langCode = lang;
     isJa = lang.toLowerCase().indexOf("ja") === 0;
-    log("Language changed: " + (isJa ? "Japanese" : "English") + " (" + lang + ")");
-  }
-
-  function detectLanguage() {
-    var cands = [];
-    try { var cl = settings.value("customLanguage", ""); cands.push(["settings.customLanguage", cl]); } catch (e) { log("settings.customLanguage failed: " + e); }
-    try { cands.push(["Qt.uiLanguage", Qt.uiLanguage]); } catch (e1) {}
-    try { cands.push(["Qt.locale().uiLanguages[0]", Qt.locale().uiLanguages[0]]); } catch (e2) {}
-    try { cands.push(["Qt.locale().name", Qt.locale().name]); } catch (e3) {}
-    var lang = "";
-    for (var i = 0; i < cands.length; i++) {
-      log("Language candidate " + cands[i][0] + " = " + cands[i][1]);
-      if (lang === "" && cands[i][1] !== undefined && cands[i][1] !== null && String(cands[i][1]) !== "") lang = String(cands[i][1]);
-    }
-    isJa = lang.toLowerCase().indexOf("ja") === 0;
-    langCode = lang;
     log("Language: " + (isJa ? "Japanese" : "English") + " (" + lang + ")");
   }
 
@@ -368,16 +349,6 @@ Item {
       if (ls && ls.length > 0) return ls[0];
     } catch (e) { log("mapLayersByName exception: " + e); }
     return null;
-  }
-
-  function brief(v) {
-    try {
-      if (v === undefined) return "undefined";
-      if (v === null) return "null";
-      var t = (typeof v === "object") ? JSON.stringify(v) : String(v);
-      if (t === undefined) t = String(v);
-      return t.length > 80 ? t.substring(0, 80) + "…" : t;
-    } catch (e) { return "(" + typeof v + ")"; }
   }
 
   // ---- レイヤ一覧(非表示のレイヤも含む) ----
@@ -532,7 +503,7 @@ Item {
   }
   // verts: プロジェクトCRSの点 [{x,y,pt}]。kind: point / line / polygon。保存できたら true
   function saveMarkup(kind, verts) {
-    if (qfEditing() === true) {
+    if (qfEditMode) {
       toast(tl("QField が編集モードのため追加しません。閲覧モードにしてください", "Not added: QField is in edit mode. Switch to browse mode"));
       log("Edit mode: not adding");
       return false;
@@ -975,7 +946,7 @@ Item {
       return;
     }
     // 編集モードでは使えない(#16)。ボタンはグレーで、押してもオンにしない
-    if (mode !== m && qfEditing() === true) {
+    if (mode !== m && qfEditMode) {
       toast(tl("編集モードでは使用できません", "Not available in edit mode"));
       return;
     }
@@ -1117,11 +1088,6 @@ Item {
     }
   }
 
-  // WKT から地物を作って保存する。種別フィールドがあれば値を書き込む。属性フォームは開かない。
-  // QField が編集(デジタイズ)モードか(v1.22)。編集モードでは QField の描画と干渉するので、
-  // 地物を追加しない。判定の手がかりは版で変わりうるので、見つけたものをログに残す。
-  // 戻り値: true(編集モード) / false(閲覧モードなど) / null(判定できない)
-  property string lastEditProbe: ""
   // QField の編集モード(#16)。stateMachine.state の変化を受けて、ツールのボタンをグレーにし、
   // オンのツールはオフにする(ペンの操作を受け取って QField の編集の邪魔をしないように)。
   // 閲覧モードに戻っても、ツールは自動でオンにしない
@@ -1155,42 +1121,11 @@ Item {
     ignoreUnknownSignals: true
     function onStateChanged() { plugin.onQfStateChanged(); }
   }
-  function qfEditing() {
-    var found = [], result = null;
-    function note(k, v) { found.push(k + "=" + v); }
-    try {
-      var sm = iface.findItemByObjectName("stateMachine");
-      if (sm) { note("stateMachine.state", sm.state); if (sm.state === "digitize") result = true; else if (sm.state) result = (result === true); }
-    } catch (e1) {}
-    try {
-      var db = iface.findItemByObjectName("dashBoard");
-      if (db) {
-        for (var k in db) {
-          if (!/mode|digiti|edit|state/i.test(k)) continue;
-          var v = db[k];
-          var t = typeof v;
-          if (t === "string" || t === "boolean" || t === "number") {
-            note("dashBoard." + k, v);
-            if (v === "digitize") result = true;
-          }
-        }
-      }
-    } catch (e2) {}
-    var names = ["digitizingToolbar", "modeSwitch", "geometryEditorsToolbar"];
-    for (var i = 0; i < names.length; i++) {
-      try {
-        var it = iface.findItemByObjectName(names[i]);
-        if (it) note(names[i] + ".visible", it.visible);
-      } catch (e3) {}
-    }
-    if (result !== null) qfEditMode = result;
-    var probe = found.join(", ");
-    if (probe !== lastEditProbe) { lastEditProbe = probe; log("Edit mode hints: " + (probe || "none") + " → " + result); }
-    return result;
-  }
 
+  // WKT から地物を作って保存する。種別フィールドがあれば値を書き込む。属性フォームは開かない。
+  // 編集モード(qfEditMode)では QField の描画と干渉するので追加しない
   function saveFeature(layer, wkt) {
-    if (qfEditing() === true) {
+    if (qfEditMode) {
       toast(tl("QField が編集モードのため追加しません。閲覧モードにしてください", "Not added: QField is in edit mode. Switch to browse mode"));
       log("Edit mode: not adding");
       return false;
@@ -1418,7 +1353,7 @@ Item {
     pendingVertices = [];
     previewCanvas.requestPaint();
     // 編集モードでは選択も QField の編集と干渉するので、何もしない(v1.22)
-    if (qfEditing() === true) {
+    if (qfEditMode) {
       toast(tl("QField が編集モードのため選択しません。閲覧モードにしてください", "Not selected: QField is in edit mode. Switch to browse mode"));
       log("Edit mode: not selecting");
       return;
@@ -2310,7 +2245,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.44)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.45)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2460,9 +2395,9 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.44 loaded");
+    log("Pen Sketch v1.45 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
-    detectLanguage();
+    refreshLanguage();
     initStore();
     loadGlobal();
   }
