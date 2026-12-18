@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.14
+// Version: 2.15
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -67,6 +67,7 @@
 //   2026-12-12 v2.9.3 地図を回転しているとプレビューと頂点のドラッグがずれたのを直した(#25)
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
+//   2026-12-18 v2.15 Pen Sketch のツールをオンにすると、このパネルを閉じる(Pen Sketch v1.44 が vertexTunerPanelClose を呼ぶ)
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -123,7 +124,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.14 ---",
+            "--- Vertex Tuner v2.15 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -808,6 +809,14 @@ Item {
         round: true
         onClicked: { refreshLang(); if (settingsPanel.opened) settingsPanel.close(); else settingsPanel.open(); }
         onPressAndHold: logDialog.open()
+        // Pen Sketch がツールをオンにするときに、ツールバーの子から探して呼ぶ(v2.15)。
+        // パネルが開いていれば閉じる(キャンセルと同じで、実行していない変更は捨てる)。開いていたかを返す
+        function vertexTunerPanelClose(caller) {
+            var was = settingsPanel.opened;
+            plugin.log((caller ? String(caller) : "(unknown)") + " asked to close the panel: " + (was ? "closed" : "already closed"));
+            if (was) settingsPanel.close();
+            return was;
+        }
         // QfToolButton はペンの操作を受けないので、ペン用に TapHandler を足す
         TapHandler {
             acceptedDevices: PointerDevice.Stylus
@@ -1607,7 +1616,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.14", "Vertex Tuner v2.14") +
+                text: tl("頂点調整 v2.15", "Vertex Tuner v2.15") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1795,6 +1804,6 @@ Item {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.14 loaded");
+        log("Vertex Tuner v2.15 loaded");
     }
 }

@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.43
+// Version: 1.44
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-18 v1.44 ツールをオンにすると、開いている Vertex Tuner のパネルを閉じる(Vertex Tuner v2.15 以降)
 //   2026-12-17 v1.43 ツールがオンのまま設定画面を開くと、ペンの操作を描画用の層が取って項目を押せず、後ろの地図に描いていたのを直した
 //                    (設定画面を開いている間は描画用の層を止める。デバッグ版 v1.43 の実機ログで確認)
 //   2026-12-17 v1.42 範囲選択の「出力先」がマークアップのとき、そのマークアップを選ぶ。マークアップは WGS84 として変換する。
@@ -186,7 +187,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.43 ---",
+      "--- Pen Sketch v1.44 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -950,6 +951,20 @@ Item {
     return true;
   }
 
+  // ツールをオンにするとき、Vertex Tuner のパネルが開いていれば閉じてもらう(v1.44)。
+  // v1.26 で Vertex Tuner が penSketchToolOff を呼ぶのと対になる。関数が無い版の Vertex Tuner なら何もしない
+  function closeVertexTuner() {
+    try {
+      var kids = menuButton.parent ? menuButton.parent.children : [];
+      for (var i = 0; i < kids.length; i++) {
+        if (typeof kids[i].vertexTunerPanelClose === "function") {
+          if (kids[i].vertexTunerPanelClose("Pen Sketch")) log("Closed the Vertex Tuner panel");
+          return;
+        }
+      }
+    } catch (e) { log("Could not close the Vertex Tuner panel: " + e); }
+  }
+
   function toggleMode(m) {
     refreshLanguage();
     // 初めて使うときは、先に入力方法を決めてもらう
@@ -964,6 +979,7 @@ Item {
       toast(tl("編集モードでは使用できません", "Not available in edit mode"));
       return;
     }
+    if (mode !== m) closeVertexTuner();
     ensureLoaded();
     clearVertices();
     if (mode === m) {
@@ -2294,7 +2310,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.43)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.44)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2444,7 +2460,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.43 loaded");
+    log("Pen Sketch v1.44 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     detectLanguage();
     initStore();

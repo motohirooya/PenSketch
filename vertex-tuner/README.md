@@ -59,6 +59,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-18 v2.15 turning on a Pen Sketch tool closes the panel
 - 2026-12-17 v2.14 no stale selection of the old shape after rewriting a markup
 - 2026-12-17 v2.13 thinning width in 0.2 px steps up to 1 px
 - 2026-12-17 v2.12.2 fixed the thinning width and minimum gap when the layer CRS differs from the project CRS
