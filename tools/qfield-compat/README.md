@@ -8,15 +8,15 @@ QField の新しい版で Pen Sketch(ps)と Vertex Tuner(vt)が壊れていな�
 
 - `checks.toml` … ps / vt が使っている QField 内部の要素の一覧(どのファイルで、どの形で探すか)
 - `check.py` … QField のソースを調べて、見つからないものを Markdown で報告する(Python 3.11 以上、追加のライブラリ不要)
-- `manual-checklist.md` … 実機で確かめる項目(Issue に貼られる)
+- `manual-checklist.md` … 実機で確かめる項目(Issue のコメントに貼られる)
 - `.github/workflows/qfield-compat.yml` … GitHub Actions
 
 ## いつ動くか
 
 | きっかけ | 調べる版 | 結果 |
 |---|---|---|
-| 毎日 6:00 JST | QField の最新リリース | その版の Issue がまだ無ければ、報告と実機の確認項目を Issue にする(ラベル `qfield-compat`) |
-| 手動(Actions の Run workflow) | 指定した版(空なら最新) | 同じく Issue にする |
+| 毎日 6:00 JST | QField の最新リリース | その版の結果がまだ無ければ、報告と実機の確認項目を固定 Issue「QField 更新時の対応チェック」(ラベル `qfield-compat`)にコメントで追記する |
+| 手動(Actions の Run workflow) | 指定した版(空なら最新) | 同じ Issue に追記する(同じ版でも追記) |
 | dev への push / PR(main.qml か本仕組みを変えたとき) | 最新リリース | 見つからないものがあれば失敗。結果は実行の Summary |
 
 毎日の実行と手動の実行は、GitHub の仕様で **既定ブランチ(main)にこのワークフローがあるときだけ** 動きます。
@@ -38,3 +38,5 @@ QField の新しい内部の要素を使い始めたら `checks.toml` に足し�
 
 - 分かる: 名前の削除・改名、ファイルの改名(「ファイルが見つからない」と出る)
 - 分からない: 名前は同じで動きや引数が変わったこと、画面の重なり順など見た目の変化。これは実機で確認します
+
+固定 Issue は最初の実行で自動で作られます。閉じられていても、次の結果を追記するときに開き直します。
