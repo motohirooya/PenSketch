@@ -1,6 +1,6 @@
 # QField の新しいリリースで Pen Sketch / Vertex Tuner が頼っている内部の要素が
-# 残っているかを調べる。仕組みは tools/qfield-compat/README.md を参照。
-name: QField compatibility
+# 残っているかを調べる。仕組みは tools/qfield-names/README.md を参照。
+name: QField dependency names
 
 on:
   schedule:
@@ -16,21 +16,21 @@ on:
     paths:
       - "pen-sketch/main.qml"
       - "vertex-tuner/main.qml"
-      - "tools/qfield-compat/**"
-      - ".github/workflows/qfield-compat.yml"
+      - "tools/qfield-names/**"
+      - ".github/workflows/qfield-names.yml"
   pull_request:
     paths:
       - "pen-sketch/main.qml"
       - "vertex-tuner/main.qml"
-      - "tools/qfield-compat/**"
-      - ".github/workflows/qfield-compat.yml"
+      - "tools/qfield-names/**"
+      - ".github/workflows/qfield-names.yml"
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: qfield-compat-${{ github.ref }}
+  group: qfield-names-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      LABEL: qfield-compat
+      LABEL: qfield-names
     steps:
       - uses: actions/checkout@v4
 
@@ -57,14 +57,14 @@ jobs:
             tag=$(gh api repos/opengisch/QField/releases/latest --jq .tag_name)
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          # 結果は1つの固定 Issue(ラベル qfield-compat)にコメントで追記する。
+          # 結果は1つの固定 Issue(ラベル qfield-names)にコメントで追記する。
           # 毎日の実行は、その版のコメントがまだ無いときだけ進める
           skip=false
           if [ "${{ github.event_name }}" = "schedule" ]; then
             issue=$(gh issue list --label "$LABEL" --state all --limit 1 --json number --jq '.[0].number // empty')
             if [ -n "$issue" ]; then
               n=$(gh api "repos/$GH_REPO/issues/$issue/comments?per_page=100" --paginate \
-                    --jq "[.[] | select(.body | contains(\"<!-- qfield-compat:$tag -->\"))] | length" | awk '{s+=$1} END {print s+0}')
+                    --jq "[.[] | select(.body | contains(\"<!-- qfield-names:$tag -->\"))] | length" | awk '{s+=$1} END {print s+0}')
               [ "$n" != "0" ] && skip=true
             fi
           fi
@@ -80,7 +80,7 @@ jobs:
         if: steps.ver.outputs.skip != 'true'
         run: |
           set +e
-          python3 -I tools/qfield-compat/check.py --qfield "$RUNNER_TEMP/qfield" \
+          python3 -I tools/qfield-names/check.py --qfield "$RUNNER_TEMP/qfield" \
             --version "${{ steps.ver.outputs.tag }}" --plugins-dir . --report "$RUNNER_TEMP/report.md"
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -91,18 +91,18 @@ jobs:
         if: steps.ver.outputs.skip != 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           tag="${{ steps.ver.outputs.tag }}"
-          gh label create "$LABEL" --color 1d76db --description "QField の新しい版への対応チェック" --force
+          gh label create "$LABEL" --color 1d76db --description "QField の新しい版で ps/vt が使う名前が残っているかの確認" --force
           issue=$(gh issue list --label "$LABEL" --state all --limit 1 --json number --jq '.[0].number // empty')
           if [ -z "$issue" ]; then
-            url=$(gh issue create --title "QField 更新時の対応チェック" --label "$LABEL" \
-                    --body "QField の新しい版が出るたびに、Pen Sketch / Vertex Tuner の静的チェックの結果と実機の確認項目をこの Issue にコメントで追記します(tools/qfield-compat/README.md)。この Issue は閉じずに置いてください。")
+            url=$(gh issue create --title "QField 新版での依存名チェック" --label "$LABEL" \
+                    --body "QField の新しい版が出るたびに、Pen Sketch / Vertex Tuner の静的チェックの結果と実機の確認項目をこの Issue にコメントで追記します(tools/qfield-names/README.md)。この Issue は閉じずに置いてください。")
             issue="${url##*/}"
           fi
           {
-            echo "<!-- qfield-compat:$tag -->"
+            echo "<!-- qfield-names:$tag -->"
             cat "$RUNNER_TEMP/report.md"
             echo
-            cat tools/qfield-compat/manual-checklist.md
+            cat tools/qfield-names/manual-checklist.md
             echo
             echo "実行: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           } > "$RUNNER_TEMP/body.md"

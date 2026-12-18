@@ -12,4 +12,4 @@
 - [ ] vt: マークアップの頂点を編集できる
 - [ ] 地図を回転してもプレビューの位置が合う
 
-全部確かめたら `tools/qfield-compat/checks.toml` の `baseline` をこの版にしてください。
+全部確かめたら `tools/qfield-names/checks.toml` の `baseline` をこの版にしてください。

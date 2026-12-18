@@ -1,6 +1,6 @@
-# QField 更新時の対応チェック
+# QField 新版での依存名チェック
 
-QField の新しい版で Pen Sketch(ps)と Vertex Tuner(vt)が壊れていないかを、まずソースで調べる仕組みです。
+QField の新しい版に、Pen Sketch(ps)と Vertex Tuner(vt)が使っている QField 内部の名前が残っているかを、ソースで調べる仕組みです。動きが同じかまでは分かりません。
 プラグインは QField の内部(objectName、QML のプロパティ、C++ の Q_INVOKABLE など)に頼っているため、
 それらが消えたり名前が変わったりすると動かなくなります。
 
@@ -9,13 +9,13 @@ QField の新しい版で Pen Sketch(ps)と Vertex Tuner(vt)が壊れていな�
 - `checks.toml` … ps / vt が使っている QField 内部の要素の一覧(どのファイルで、どの形で探すか)
 - `check.py` … QField のソースを調べて、見つからないものを Markdown で報告する(Python 3.11 以上、追加のライブラリ不要)
 - `manual-checklist.md` … 実機で確かめる項目(Issue のコメントに貼られる)
-- `.github/workflows/qfield-compat.yml` … GitHub Actions
+- `.github/workflows/qfield-names.yml` … GitHub Actions
 
 ## いつ動くか
 
 | きっかけ | 調べる版 | 結果 |
 |---|---|---|
-| 毎日 6:00 JST | QField の最新リリース | その版の結果がまだ無ければ、報告と実機の確認項目を固定 Issue「QField 更新時の対応チェック」(ラベル `qfield-compat`)にコメントで追記する |
+| 毎日 6:00 JST | QField の最新リリース | その版の結果がまだ無ければ、報告と実機の確認項目を固定 Issue「QField 新版での依存名チェック」(ラベル `qfield-names`)にコメントで追記する |
 | 手動(Actions の Run workflow) | 指定した版(空なら最新) | 同じ Issue に追記する(同じ版でも追記) |
 | dev への push / PR(main.qml か本仕組みを変えたとき) | 最新リリース | 見つからないものがあれば失敗。結果は実行の Summary |
 
@@ -25,7 +25,7 @@ QField の新しい版で Pen Sketch(ps)と Vertex Tuner(vt)が壊れていな�
 
 ```sh
 git clone --depth 1 --branch v4.4.1 https://github.com/opengisch/QField.git /tmp/qfield
-python3 tools/qfield-compat/check.py --qfield /tmp/qfield --version v4.4.1
+python3 tools/qfield-names/check.py --qfield /tmp/qfield --version v4.4.1
 ```
 
 ## プラグインを直したら

@@ -2,7 +2,7 @@
 """Check that the QField internals used by Pen Sketch and Vertex Tuner still exist.
 
 Usage:
-  python3 tools/qfield-compat/check.py --qfield <QField source dir> [--version v4.5.0]
+  python3 tools/qfield-names/check.py --qfield <QField source dir> [--version v4.5.0]
                                        [--report report.md] [--plugins-dir .]
 
 Reads checks.toml next to this script, searches the QField source tree for each
