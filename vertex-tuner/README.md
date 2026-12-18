@@ -53,12 +53,15 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 4. **Log**
    Long-press the button, or press "Log" in the panel. Useful for bug reports.
 
+It cannot be used while QField is in edit mode (the button is grayed out and an open panel closes).
+
 Note: running it twice on the same feature treats the added points as vertices, so the point count grows. QField's undo reverts the change.
 
 Markups (QField 4.4): markups can be selected and tuned like features. QField's undo does not revert them.
 
 ## History
 
+- 2026-12-18 v2.16 the button is grayed out in QField edit mode; entering edit mode closes the panel
 - 2026-12-18 v2.15 turning on a Pen Sketch tool closes the panel
 - 2026-12-17 v2.14 no stale selection of the old shape after rewriting a markup
 - 2026-12-17 v2.13 thinning width in 0.2 px steps up to 1 px

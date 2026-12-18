@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.15
+// Version: 2.16
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -68,6 +68,7 @@
 //   2026-12-12 v2.9.4 ログの先頭に OS・QField の版・画面の大きさなどを出す(#26)
 //   2026-12-14 v2.9.5 ログの「全てコピー」のあと選択を外す(Pen Sketch とそろえた)
 //   2026-12-18 v2.15 Pen Sketch のツールをオンにすると、このパネルを閉じる(Pen Sketch v1.44 が vertexTunerPanelClose を呼ぶ)
+//   2026-12-18 v2.16 QField の編集モード中はボタンをグレーにして開かない。編集モードに入ったらパネルを閉じる
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -124,7 +125,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.15 ---",
+            "--- Vertex Tuner v2.16 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -804,10 +805,15 @@ Item {
     QfToolButton {
         id: tunerButton
         iconSource: Qt.resolvedUrl("icon.svg")
-        iconColor: "white"
+        iconColor: plugin.qfEditMode ? "#808080" : "white"   // QField の編集モード中はグレー(v2.16)
         bgcolor: Theme.darkGray
         round: true
-        onClicked: { refreshLang(); if (settingsPanel.opened) settingsPanel.close(); else settingsPanel.open(); }
+        onClicked: {
+            refreshLang();
+            if (settingsPanel.opened) { settingsPanel.close(); return; }
+            if (plugin.qfEditMode) { mainWindow.displayToast(tl("編集モードでは使用できません", "Not available in edit mode")); return; }
+            settingsPanel.open();
+        }
         onPressAndHold: logDialog.open()
         // Pen Sketch がツールをオンにするときに、ツールバーの子から探して呼ぶ(v2.15)。
         // パネルが開いていれば閉じる(キャンセルと同じで、実行していない変更は捨てる)。開いていたかを返す
@@ -1616,7 +1622,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.15", "Vertex Tuner v2.15") +
+                text: tl("頂点調整 v2.16", "Vertex Tuner v2.16") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1800,10 +1806,38 @@ Item {
     // プラグインが読み直されるときも、選択の色を戻しておく
     Component.onDestruction: restoreSelection()
 
+    // QField の編集モード(v2.16、Pen Sketch #16 と同じ方法)。stateMachine.state が "digitize" の間は
+    // ボタンをグレーにして開かず、開いていたパネルは閉じる(キャンセルと同じ。実行していない変更は捨てる)。
+    // 閲覧モードに戻っても、パネルは自動で開かない
+    property var qfStateMachine: null
+    property bool qfEditMode: false
+    function attachStateMachine() {
+        if (qfStateMachine) return;
+        try { qfStateMachine = iface.findItemByObjectName("stateMachine"); } catch (e) {}
+        if (qfStateMachine) onQfStateChanged();
+        else log("stateMachine not found (no edit-mode graying)");
+    }
+    function onQfStateChanged() {
+        var st = safe(function () { return qfStateMachine.state; });
+        var editing = st === "digitize";
+        if (editing !== qfEditMode) log("QField mode: " + st + (editing ? " -> button grayed out" : " -> button restored"));
+        qfEditMode = editing;
+        if (editing && settingsPanel.opened) {
+            log("Panel closed (edit mode)" + (editHistory.length > 0 ? ", discarded " + editHistory.length + " edits" : ""));
+            settingsPanel.close();
+        }
+    }
+    Connections {
+        target: plugin.qfStateMachine
+        ignoreUnknownSignals: true
+        function onStateChanged() { plugin.onQfStateChanged(); }
+    }
+
     Component.onCompleted: {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
-        log("Vertex Tuner v2.15 loaded");
+        attachStateMachine();
+        log("Vertex Tuner v2.16 loaded");
     }
 }
