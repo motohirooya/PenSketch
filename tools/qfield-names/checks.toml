@@ -1,0 +1,235 @@
+# Pen Sketch (ps) と Vertex Tuner (vt) が頼っている QField 内部の要素の一覧。
+# check.py が QField のソース(リリースのタグ)にこれらが残っているかを調べる。
+#
+# 書き方:
+#   [[group]]
+#   title   = 見出し(報告に出る)
+#   plugins = 使っているプラグイン ("ps" / "vt")
+#   kind    = 探し方(下の表)
+#   files   = 探すファイル。QField リポジトリ直下からのパスに対する glob で、大文字小文字は区別しない。
+#             * は / もまたぐ。省略すると kind ごとの既定値。
+#   names   = 探す名前の一覧
+#   required = false なら、見つからなくても失敗にせず注意として出す(既定 true)
+#
+# kind:
+#   contextProperty  C++ の setContextProperty("名前", ...)          既定 files: *.cpp
+#   singleton        QML シングルトンの登録名(REGISTER_SINGLETON など) 既定 files: *.cpp
+#   objectName       QML の objectName: "名前"                         既定 files: *.qml
+#   qmlProperty      QML の property ... 名前                          既定 files: *.qml
+#   qmlFunction      QML の function 名前(                             既定 files: *.qml
+#   qmlState         QML の状態 name: "名前"                           既定 files: *.qml
+#   qProperty        C++ の Q_PROPERTY( 型 名前 READ ...)              既定 files: *.h
+#   invokable        C++ の Q_INVOKABLE ... 名前(                      既定 files: *.h
+#   signal           C++ のシグナル(NOTIFY 名前 / void 名前()          既定 files: *.h
+#   imageProvider    C++ の addImageProvider("名前", ...)              既定 files: *.cpp
+#   text             ソース中の文字列そのもの                          既定 files: *.cpp, *.h, *.qml
+#   regex            正規表現そのもの                                   既定 files: *.cpp, *.h, *.qml
+
+# 実機で全部の動作を確かめた QField の版(報告の比較リンクに使う)
+baseline = "v4.4.1"
+
+# ---- QML から見える入口 ----
+[[group]]
+title = "コンテキストプロパティ"
+plugins = ["ps", "vt"]
+kind = "contextProperty"
+names = ["iface", "qgisProject", "settings", "markupManager"]
+
+[[group]]
+title = "QML シングルトン"
+plugins = ["ps", "vt"]
+kind = "singleton"
+names = ["GeometryUtils", "LayerUtils", "FeatureUtils", "CoordinateReferenceSystemUtils", "ProjectUtils", "QfProjectUtils", "Theme"]
+
+[[group]]
+title = "iface の関数"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*appinterface.h"
+names = ["logMessage", "findItemByObjectName", "addItemToPluginsToolbar", "mainWindow", "mapCanvas"]
+
+# ---- findItemByObjectName で取る画面の部品 ----
+[[group]]
+title = "objectName(findItemByObjectName で探す部品)"
+plugins = ["ps", "vt"]
+kind = "objectName"
+names = ["featureForm", "dashBoard", "stateMachine", "mapCanvasContainer"]
+
+[[group]]
+title = "stateMachine の状態(編集モードの判定)"
+plugins = ["ps"]
+kind = "qmlState"
+files = "*/qgismobileapp.qml"
+names = ["digitize"]
+
+# ---- mainWindow(QgisMobileapp.qml) ----
+[[group]]
+title = "mainWindow のプロパティ(安全領域)"
+plugins = ["ps", "vt"]
+kind = "qmlProperty"
+files = "*/qgismobileapp.qml"
+names = ["sceneLeftMargin", "sceneTopMargin", "sceneBottomMargin", "sceneRightMargin"]
+
+[[group]]
+title = "mainWindow の関数"
+plugins = ["ps", "vt"]
+kind = "qmlFunction"
+files = "*/qgismobileapp.qml"
+names = ["displayToast"]
+
+# ---- dashBoard(凡例とマークアップ) ----
+[[group]]
+title = "dashBoard のプロパティ"
+plugins = ["ps"]
+kind = "qmlProperty"
+files = "*dashboard.qml"
+names = ["layerTree", "activeCollection"]
+
+[[group]]
+title = "凡例の画像(image://legend/...)"
+plugins = ["ps"]
+kind = "imageProvider"
+names = ["legend"]
+
+# ---- featureForm(地物リスト) ----
+[[group]]
+title = "featureForm のプロパティ"
+plugins = ["ps", "vt"]
+kind = "qmlProperty"
+files = "*featurelistform.qml"
+names = ["model", "selection", "multiSelection", "selectionColor"]
+
+[[group]]
+title = "featureForm の状態"
+plugins = ["ps", "vt"]
+kind = "qmlState"
+files = "*featurelistform.qml"
+names = ["Hidden", "FeatureList"]
+
+[[group]]
+title = "featureForm.selection のプロパティ"
+plugins = ["vt"]
+kind = "qProperty"
+files = "*featurelistmodelselection.h"
+names = ["focusedLayer", "focusedFeature"]
+
+[[group]]
+title = "featureForm.model のプロパティ(複数地物リスト)"
+plugins = ["ps", "vt"]
+kind = "qProperty"
+files = "*multifeaturelistmodel.h"
+names = ["count", "selectedFeatures", "selectedLayer", "selectedCount"]
+
+[[group]]
+title = "featureForm.model の関数"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*multifeaturelistmodel.h"
+names = ["clear", "clearSelection", "setFeatures", "toggleSelectedItem"]
+
+# ---- マークアップ(QField 4.4〜) ----
+[[group]]
+title = "markupManager のプロパティ"
+plugins = ["ps", "vt"]
+kind = "qProperty"
+files = "*markupmanager.h"
+names = ["collections", "collectionNames"]
+
+[[group]]
+title = "markupManager の関数"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*markupmanager.h"
+names = ["collection", "createCollection"]
+
+[[group]]
+title = "マークアップのコレクションのプロパティ"
+plugins = ["ps", "vt"]
+kind = "qProperty"
+files = "*markupcollection.h"
+names = ["name", "count", "items"]
+
+[[group]]
+title = "マークアップのコレクションの関数"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*markupcollection.h"
+names = ["createItem", "addItem"]
+
+[[group]]
+title = "マークアップのレイヤの目印(customProperty)"
+plugins = ["ps", "vt"]
+kind = "text"
+names = ["QField/is_markup_collection"]
+
+# ---- ユーティリティ ----
+[[group]]
+title = "GeometryUtils"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*geometryutils.h"
+names = ["reprojectPoint", "createGeometryFromWkt", "point"]
+
+[[group]]
+title = "LayerUtils"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*layerutils.h"
+names = ["addFeature", "createFeatureIteratorFromExpression", "createFeatureIteratorFromRectangle"]
+
+[[group]]
+title = "FeatureUtils"
+plugins = ["ps"]
+kind = "invokable"
+files = "*featureutils.h"
+names = ["createFeature"]
+
+[[group]]
+title = "CoordinateReferenceSystemUtils"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*coordinatereferencesystemutils.h"
+names = ["wgs84Crs"]
+
+[[group]]
+title = "ProjectUtils"
+plugins = ["ps"]
+kind = "invokable"
+files = "*projectutils.h"
+names = ["mapLayers", "colorPresets"]
+
+[[group]]
+title = "Theme の色"
+plugins = ["ps", "vt"]
+kind = "qProperty"
+files = "*theme.h"
+names = ["mainColor", "darkGray"]
+
+# ---- 地図(mapCanvas.mapSettings) ----
+[[group]]
+title = "mapSettings のプロパティ"
+plugins = ["ps", "vt"]
+kind = "qProperty"
+files = "*mapsettings.h"
+names = ["destinationCrs", "layers"]
+
+[[group]]
+title = "mapSettings の関数(画面と地図の座標の変換)"
+plugins = ["ps", "vt"]
+kind = "invokable"
+files = "*mapsettings.h"
+names = ["coordinateToScreen", "screenToCoordinate"]
+
+[[group]]
+title = "mapSettings のシグナル(描き直し)"
+plugins = ["ps", "vt"]
+kind = "signal"
+files = "*mapsettings.h"
+names = ["extentChanged", "visibleExtentChanged", "rotationChanged"]
+
+# ---- 設定値 ----
+[[group]]
+title = "QField の設定キー(表示言語)"
+plugins = ["ps"]
+kind = "text"
+names = ["customLanguage"]

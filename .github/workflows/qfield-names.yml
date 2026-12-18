@@ -1,0 +1,117 @@
+# QField の新しいリリースで Pen Sketch / Vertex Tuner が頼っている内部の要素が
+# 残っているかを調べる。仕組みは tools/qfield-names/README.md を参照。
+name: QField dependency names
+
+on:
+  schedule:
+    - cron: "0 21 * * *"   # 毎日 6:00 JST(既定ブランチ main にこのファイルがあるときだけ動く)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "調べる QField のタグ(例 v4.5.0)。空なら最新リリース"
+        required: false
+        default: ""
+  push:
+    branches: [dev]
+    paths:
+      - "pen-sketch/main.qml"
+      - "vertex-tuner/main.qml"
+      - "tools/qfield-names/**"
+      - ".github/workflows/qfield-names.yml"
+  pull_request:
+    paths:
+      - "pen-sketch/main.qml"
+      - "vertex-tuner/main.qml"
+      - "tools/qfield-names/**"
+      - ".github/workflows/qfield-names.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: qfield-names-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: qfield-names
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Decide the QField version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          tag="$INPUT_VERSION"
+          if [ -z "$tag" ]; then
+            tag=$(gh api repos/opengisch/QField/releases/latest --jq .tag_name)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # 結果は1つの固定 Issue(ラベル qfield-names)にコメントで追記する。
+          # 毎日の実行は、その版のコメントがまだ無いときだけ進める
+          skip=false
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            issue=$(gh issue list --label "$LABEL" --state all --limit 1 --json number --jq '.[0].number // empty')
+            if [ -n "$issue" ]; then
+              n=$(gh api "repos/$GH_REPO/issues/$issue/comments?per_page=100" --paginate \
+                    --jq "[.[] | select(.body | contains(\"<!-- qfield-names:$tag -->\"))] | length" | awk '{s+=$1} END {print s+0}')
+              [ "$n" != "0" ] && skip=true
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "QField $tag (skip=$skip)"
+
+      - name: Fetch the QField source
+        if: steps.ver.outputs.skip != 'true'
+        run: git clone --quiet --depth 1 --branch "${{ steps.ver.outputs.tag }}" https://github.com/opengisch/QField.git "$RUNNER_TEMP/qfield"
+
+      - name: Static check
+        id: check
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          set +e
+          python3 -I tools/qfield-names/check.py --qfield "$RUNNER_TEMP/qfield" \
+            --version "${{ steps.ver.outputs.tag }}" --plugins-dir . --report "$RUNNER_TEMP/report.md"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Add the result to the tracking issue
+        if: steps.ver.outputs.skip != 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: |
+          tag="${{ steps.ver.outputs.tag }}"
+          gh label create "$LABEL" --color 1d76db --description "QField の新しい版で ps/vt が使う名前が残っているかの確認" --force
+          issue=$(gh issue list --label "$LABEL" --state all --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$issue" ]; then
+            url=$(gh issue create --title "QField 新版での依存名チェック" --label "$LABEL" \
+                    --body "QField の新しい版が出るたびに、Pen Sketch / Vertex Tuner の静的チェックの結果と実機の確認項目をこの Issue にコメントで追記します(tools/qfield-names/README.md)。この Issue は閉じずに置いてください。")
+            issue="${url##*/}"
+          fi
+          {
+            echo "<!-- qfield-names:$tag -->"
+            cat "$RUNNER_TEMP/report.md"
+            echo
+            cat tools/qfield-names/manual-checklist.md
+            echo
+            echo "実行: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > "$RUNNER_TEMP/body.md"
+          gh issue comment "$issue" --body-file "$RUNNER_TEMP/body.md"
+          # 閉じられていたら開き直す
+          [ "$(gh issue view "$issue" --json state --jq .state)" = "CLOSED" ] && gh issue reopen "$issue" || true
+
+      - name: Fail when something is missing
+        if: steps.ver.outputs.skip != 'true' && steps.check.outputs.code != '0'
+        run: |
+          echo "::error::QField ${{ steps.ver.outputs.tag }} で見つからない要素があります(Summary を参照)"
+          exit 1
