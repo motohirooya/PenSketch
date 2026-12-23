@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.45
+// Version: 1.46
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-23 v1.46 共通の設定「種別ボタンの表示」を 文字だけ / 絵と文字 / 絵だけ から選ぶ(絵と文字は、文字の幅を文字だけと同じにしてボタンを広げる)
 //   2026-12-18 v1.45 コードの整理(使っていない関数を消し、編集モードの判定と言語の判定を1つにまとめた。動きは同じ)
 //   2026-12-18 v1.44 ツールをオンにすると、開いている Vertex Tuner のパネルを閉じる(Vertex Tuner v2.15 以降)
 //   2026-12-17 v1.43 ツールがオンのまま設定画面を開くと、ペンの操作を描画用の層が取って項目を押せず、後ろの地図に描いていたのを直した
@@ -148,9 +149,14 @@ Item {
   property var typeItems: []
   property int selectedIndex: -1
   property bool showPalette: false   // 種別フィールドがある(「種別なし」でない)モードのとき true
-  property bool showSymbols: false   // 共通の設定: 種別ボタンにシンボルの絵を出す(端末ごとに記憶)
-  // 全部の種別に絵があるとき true(種別ボタンを絵だけにして横幅を狭くする)
+  // 共通の設定: 種別ボタンの表示(端末ごとに記憶、v1.46)。"text" 文字だけ / "both" 絵と文字 / "icon" 絵だけ
+  property string symbolStyle: "text"
+  property bool showSymbols: symbolStyle !== "text"   // 種別ボタンにシンボルの絵を出すか
+  // 絵だけのボタンにするとき true(「絵だけ」で全部の種別に絵があるとき。横幅を狭くする)
   property bool iconOnly: false
+  // 絵と文字を並べるとき true。文字の幅を「文字だけ」と同じにするため、ボタンを絵の分だけ広げる(v1.46)
+  property bool iconAndText: false
+  function symbolStyleName(st) { return st === "both" ? "symbol and text" : (st === "icon" ? "symbol only" : "text only"); }
 
   property real minPixelStep: 2   // ラインで、これより短い移動は頂点にしない(px)
 
@@ -185,7 +191,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.45 ---",
+      "--- Pen Sketch v1.46 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -617,7 +623,10 @@ Item {
     // 更新後は未設定として初回の設定画面をもう一度出す(#14)
     var up = storeGetGlobal("usePen", "");
     inputModeSet = up === "true" || up === "false";
-    showSymbols = storeGetGlobal("showSymbols", "false") === "true";
+    // v1.46 から symbolStyle。以前のチェック(showSymbols)がオンなら「絵だけ」として引き継ぐ
+    var st = storeGetGlobal("symbolStyle", "");
+    if (st !== "text" && st !== "both" && st !== "icon") st = storeGetGlobal("showSymbols", "false") === "true" ? "icon" : "text";
+    symbolStyle = st;
     inputMode = up === "true" ? "pen" : "finger";
     log("Common settings: input=" + (inputModeSet ? inputModeName(inputMode) : "not set") + "" +
         " -> finger drawing=" + (fingerAllowed ? "yes" : "no") + " / buttons=" + (expanded ? "expanded" : "collapsed"));
@@ -787,7 +796,10 @@ Item {
     showPalette = !!(c && mode !== "select" && (c.field !== "" || mk));
     var all = typeItems.length > 0;
     for (var i = 0; i < typeItems.length; i++) if (!typeItems[i].icon) { all = false; break; }
-    iconOnly = (showSymbols && all) || mk;   // マークアップの色は色の丸だけ(v1.38)
+    var any = false;
+    for (var j = 0; j < typeItems.length; j++) if (typeItems[j].icon) { any = true; break; }
+    iconOnly = (symbolStyle === "icon" && all) || mk;   // マークアップの色は色の丸だけ(v1.38)
+    iconAndText = !iconOnly && showSymbols && any;
     var vm = (mode === "line" || mode === "polygon") && cfg[mode].draw === "vertex";
     if (vm !== vertexMode) { vertexMode = vm; if (!vm) clearVertices(); }
   }
@@ -1804,7 +1816,7 @@ Item {
     // iPhone 横向きでノッチと重ならないよう、QField の安全領域の左の余白(mainWindow.sceneLeftMargin)だけ右へずらす(v1.28)
     x: 8 + plugin.leftSafeMargin
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-    width: plugin.iconOnly ? 52 : 100
+    width: plugin.iconOnly ? 52 : (plugin.iconAndText ? 128 : 100)
     height: Math.min(paletteColumn.implicitHeight + 12, parent ? parent.height - 160 : 600)
     radius: 8
     color: "#cc222222"
@@ -1906,7 +1918,8 @@ Item {
               visible: !plugin.iconOnly
               anchors.fill: parent
               anchors.margins: 4
-              anchors.leftMargin: symImage.visible ? 32 : 4
+              // 絵と文字のときは、絵の無い種別も文字の位置をそろえる(文字の幅は「文字だけ」と同じ 80px)
+              anchors.leftMargin: plugin.iconAndText ? 32 : 4
               text: plugin.typeItems[index] ? plugin.typeItems[index].label : ""
               color: "white"
               font.pixelSize: 14
@@ -1915,7 +1928,7 @@ Item {
               elide: Text.ElideRight
               clip: true
               verticalAlignment: Text.AlignVCenter
-              horizontalAlignment: symImage.visible ? Text.AlignLeft : Text.AlignHCenter
+              horizontalAlignment: plugin.iconAndText ? Text.AlignLeft : Text.AlignHCenter
             }
             TapHandler {
               onTapped: plugin.selectType(index)
@@ -2245,21 +2258,27 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.45)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.46)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
 
     onAboutToShow: {
       penCheck.checked = plugin.inputModeSet && plugin.inputMode === "pen";
-      symbolsCheck.checked = plugin.showSymbols;
+      styleCombo.currentIndex = plugin.symbolStyle === "both" ? 1 : (plugin.symbolStyle === "icon" ? 2 : 0);
     }
     onAccepted: {
-      if (plugin.showSymbols !== symbolsCheck.checked) {
-        plugin.showSymbols = symbolsCheck.checked;
-        plugin.storeSetGlobal("showSymbols", symbolsCheck.checked ? "true" : "false");
-        plugin.log("Common settings changed: symbol images=" + (symbolsCheck.checked ? "on" : "off"));
-        if (plugin.mode !== "" && plugin.mode !== "select") plugin.reloadTypes(plugin.mode);
+      var st = ["text", "both", "icon"][styleCombo.currentIndex] || "text";
+      if (plugin.symbolStyle !== st) {
+        var hadSymbols = plugin.showSymbols;
+        plugin.symbolStyle = st;
+        plugin.storeSetGlobal("symbolStyle", st);
+        plugin.log("Common settings changed: type buttons=" + plugin.symbolStyleName(st));
+        // 絵を読むかが変わったら読み直す。絵と文字・絵だけの切り替えは表示だけ直す
+        if (plugin.mode !== "" && plugin.mode !== "select") {
+          if (hadSymbols !== plugin.showSymbols) plugin.reloadTypes(plugin.mode);
+          plugin.syncPalette();
+        }
       }
       var v = penCheck.checked ? "pen" : "finger";
       plugin.inputMode = v;
@@ -2306,10 +2325,12 @@ Item {
         text: plugin.tl("オンにすると、ペンだけで描きます。指は地図の移動と拡大に使います。",
                        "When on, only the pen draws. Use your fingers to pan and zoom the map.")
       }
-      CheckBox {
-        id: symbolsCheck
+      // 種別ボタンの表示(v1.46、以前は「種別ボタンに絵を出す」のチェック)
+      Label { text: plugin.tl("種別ボタンの表示", "Type buttons") }
+      ComboBox {
+        id: styleCombo
         Layout.fillWidth: true
-        text: plugin.tl("種別ボタンに絵を出す", "Show symbols on type buttons")
+        model: [plugin.tl("文字だけ", "Text only"), plugin.tl("絵と文字", "Symbol and text"), plugin.tl("絵だけ", "Symbol only")]
       }
       // 補足は折り返して表示する(チェックボックスの文字は折り返せず、スマートフォンで切れるため)
       Label {
@@ -2318,8 +2339,9 @@ Item {
         wrapMode: Text.WordWrap
         font.pixelSize: 12
         opacity: 0.8
-        text: plugin.tl("凡例のシンボルを使います。凡例で出力先レイヤを開いておいてください。全部の種別に絵があれば、絵だけの細いボタンになります。",
-                       "Uses the legend symbols. Expand the output layer in the legend. If every type has a symbol, the buttons show symbols only.")
+        visible: styleCombo.currentIndex > 0
+        text: plugin.tl("絵は凡例のシンボルを使います。凡例で出力先レイヤを開いておいてください。" + (styleCombo.currentIndex === 2 ? "絵の無い種別があるときは、絵と文字で表示します。" : ""),
+                       "Symbols come from the legend. Expand the output layer in the legend." + (styleCombo.currentIndex === 2 ? " If a type has no symbol, buttons show symbol and text." : ""))
       }
       Button {
         text: plugin.tl("入力方法をリセット(初回の設定画面に戻す)", "Reset input method (show the first-run screen)")
@@ -2395,7 +2417,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.45 loaded");
+    log("Pen Sketch v1.46 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();

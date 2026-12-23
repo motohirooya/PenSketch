@@ -25,7 +25,7 @@ Before using the plugin in QField, prepare the output layer in QGIS.
 
 - Type buttons show the description; the value is written to the feature.
 - When the values match the categories, features are drawn with the symbol of their type.
-  With "Show symbols on type buttons" on in the common settings, the buttons show those symbols too.
+  Choose "Symbol and text" or "Symbol only" for "Type buttons" in the common settings to show those symbols on the buttons.
 - A field named `TYPE` is chosen automatically when you choose the layer. Other names can be chosen in the settings.
 
 ## Install
@@ -43,10 +43,10 @@ Only the menu button is shown on the toolbar. Press it to open the settings scre
 - **Use a pen**
   - On: only the pen draws; fingers pan and zoom the map (for tablets with a pen)
   - Off (default): you can draw with a finger too. Draw with one finger and move the map with two fingers. Tap with a finger to place a point (for phones and devices without a pen)
-- **Show symbols on type buttons**
-  - Shows the legend symbols (step 2 of "Preparing in QGIS") on the type buttons
-  - Symbols can be read when the output layer is expanded in QField's legend
-  - If every type has a symbol, the buttons show symbols only and become narrower
+- **Type buttons**: Text only (default) / Symbol and text / Symbol only
+  - Symbols are the legend symbols (step 2 of "Preparing in QGIS"). They can be read when the output layer is expanded in QField's legend
+  - Symbol and text: the value's name is shown to the right of the symbol. The text is as wide as with "Text only"; the buttons get wider by the symbol
+  - Symbol only: narrow buttons. If a type has no symbol, the buttons show symbol and text
 
 You can change both later in "6. Common settings".
 
@@ -97,7 +97,7 @@ If no output layer has been chosen, this screen opens the first time you press t
 
 Long-press the menu button to open them. They are remembered on this device.
 
-- **Use a pen**, **Show symbols on type buttons**: same as "1. First-run settings"
+- **Use a pen**, **Type buttons**: same as "1. First-run settings"
 - **Reset input method**: go back to the first-run settings screen
 - **Debug log**: show the activity log (useful when reporting a problem)
 
@@ -105,6 +105,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-23 v1.46 common setting "Type buttons": text only, symbol and text, or symbol only
 - 2026-12-18 v1.45 code cleanup (no change in behavior)
 - 2026-12-18 v1.44 turning a tool on closes an open Vertex Tuner panel (Vertex Tuner v2.15 or later)
 - 2026-12-17 v1.43 with a tool on, the pen could not press items in the settings dialogs and drew on the map behind them; fixed
