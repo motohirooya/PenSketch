@@ -34,7 +34,7 @@ QField でプロジェクトを URL からインポートすると試せます�
 | サンプル | 内容 | URL |
 | --- | --- | --- |
 | Twemoji クリスマス | クリスマスの絵文字 31 種類を、ポイント・ライン・ポリゴンのシンボルにしたもの。背景は Natural Earth | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-christmas-sample.zip` |
-| Twemoji お正月 | お正月の絵文字 32 種類を、ポイント・ライン・ポリゴンのシンボルにしたもの。背景は Natural Earth | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-newyear-sample.zip` |
+| Twemoji お正月 | 日本のお正月と海外の新年の絵文字 30 種類を、ポイント・ライン・ポリゴンのシンボルにしたもの。背景は Natural Earth | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-newyear-sample.zip` |
 | 動作確認用 | ポイント・ライン・ポリゴン(Multi も)のレイヤと、種別の値マップ | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/sampleproject.zip` |
 
 絵文字: [Twemoji](https://github.com/jdecked/twemoji)(Copyright (c) 2014–2021 Twitter, (c) 2022–present Jason Sofonia & Justine De Caires、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))。背景: [Natural Earth](https://www.naturalearthdata.com/)(パブリックドメイン)。

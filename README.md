@@ -34,7 +34,7 @@ Import a project from the URL in QField to try them.
 | Sample | Contents | URL |
 | --- | --- | --- |
 | Twemoji Christmas | 31 Christmas emoji as point, line and polygon symbols, on a Natural Earth background | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-christmas-sample.zip` |
-| Twemoji New Year | 32 Japanese New Year emoji as point, line and polygon symbols, on a Natural Earth background | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-newyear-sample.zip` |
+| Twemoji New Year | 30 New Year emoji (Japan and around the world) as point, line and polygon symbols, on a Natural Earth background | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-newyear-sample.zip` |
 | Test project | Point, line and polygon layers (and Multi types) with a type Value Map | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/sampleproject.zip` |
 
 Emoji: [Twemoji](https://github.com/jdecked/twemoji) (Copyright (c) 2014–2021 Twitter, (c) 2022–present Jason Sofonia & Justine De Caires, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Background: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
