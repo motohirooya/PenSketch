@@ -10,14 +10,14 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 | | プラグイン | バージョン | インストール URL |
 | --- | --- | --- | --- |
-| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.46 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
+| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.47 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
 | <img src="images/vertex-tuner-icon.svg" width="32" alt=""> | Vertex Tuner | 2.18 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
 
 ## <img src="images/pen-sketch-icon.svg" width="28" alt=""> Pen Sketch
 
 ペンで描いた点・線・面を、属性フォームなしでそのまま地物として保存します。値マップの種別の選択と、ペンで囲んだ範囲選択もできます。
 
-- バージョン: 1.46
+- バージョン: 1.47
 - 説明: [pen-sketch](pen-sketch/README_ja.md)
 
 ## <img src="images/vertex-tuner-icon.svg" width="28" alt=""> Vertex Tuner
