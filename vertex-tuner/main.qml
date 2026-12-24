@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.18
+// Version: 2.19
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -72,6 +72,7 @@
 //   2026-12-18 v2.16 QField の編集モード中はボタンをグレーにして開かない。編集モードに入ったらパネルを閉じる
 //   2026-12-18 v2.17 コードの整理(使っていない関数を消し、同じ関数を1つにまとめた。動きは同じ)
 //   2026-12-25 v2.18 「変形」タブを追加(#31)。選択した地物をまとめて拡大縮小・回転する。基準は選択した地物全体の重心
+//   2026-12-25 v2.19 編集で、QField の地物の一覧のパネルの上を押しても、下に隠れた頂点をつかまない(Pen Sketch #33 と同じ)
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -128,7 +129,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.18 ---",
+            "--- Vertex Tuner v2.19 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1546,6 +1547,18 @@ Item {
         function onRotationChanged() { if (plugin.previewOn) previewCanvas.requestPaint(); }
     }
 
+    // QField の地物の一覧のパネル(objectName featureForm)の上か(v2.19、Pen Sketch v1.47 #33 と同じ)。
+    // 「選択した地物を処理」もこのパネルの中に出る。パネルの下に頂点が隠れていても、パネルの上の操作ではつかまない
+    property var qfFeatureForm: null
+    function onQfPanel(pos) {
+        try {
+            if (!qfFeatureForm) qfFeatureForm = iface.findItemByObjectName("featureForm");
+            var ff = qfFeatureForm;
+            if (!ff || !ff.visible || ff.state === "Hidden" || ff.width <= 0 || ff.height <= 0) return false;
+            var q = ff.mapToItem(moveInput, 0, 0);
+            return pos.x >= q.x && pos.x <= q.x + ff.width && pos.y >= q.y && pos.y <= q.y + ff.height;
+        } catch (e) { return false; }
+    }
     // 移動モードで頂点をつかむ入力欄(v2.8)。containmentMask で頂点の近くだけを
     // 自分の範囲にするので、頂点から離れたところの操作は下の地図に届く(v2.8 の実機で確認)
     Item {
@@ -1556,7 +1569,7 @@ Item {
         enabled: plugin.previewOn && plugin.toolMode === "move"
         visible: enabled
         containmentMask: QtObject {
-            function contains(point: point): bool { return plugin.hitTarget(point.x, point.y) >= 0; }
+            function contains(point: point): bool { return !plugin.onQfPanel(point) && plugin.hitTarget(point.x, point.y) >= 0; }
         }
         // タップ(追加・削除)。押した時点で受け取り、QField の地物のタップや長押しの選択には渡さない(v2.9)
         // 追加ではドラッグ(DragHandler)に引き継げるよう、別の種類のハンドラーへの横取りは認める。
@@ -1723,7 +1736,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.18", "Vertex Tuner v2.18") +
+                text: tl("頂点調整 v2.19", "Vertex Tuner v2.19") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1996,6 +2009,6 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.18 loaded");
+        log("Vertex Tuner v2.19 loaded");
     }
 }

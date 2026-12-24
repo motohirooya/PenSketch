@@ -68,6 +68,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-25 v2.19 Edit: pressing on QField's feature list panel no longer grabs a vertex hidden under it
 - 2026-12-25 v2.18 new Transform tab (scale and rotate the selected features together around their overall centroid)
 - 2026-12-18 v2.17 code cleanup (no change in behavior)
 - 2026-12-18 v2.16 the button is grayed out in QField edit mode; entering edit mode closes the panel
