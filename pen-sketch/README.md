@@ -105,6 +105,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-25 v1.47 no longer draws on the map through QField's feature list panel, including "Process selected features" (#33)
 - 2026-12-23 v1.46 common setting "Type buttons": text only, symbol and text, or symbol only
 - 2026-12-18 v1.45 code cleanup (no change in behavior)
 - 2026-12-18 v1.44 turning a tool on closes an open Vertex Tuner panel (Vertex Tuner v2.15 or later)

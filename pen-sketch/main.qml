@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.46
+// Version: 1.47
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -40,6 +40,7 @@
 //   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-25 v1.47 QField の地物の一覧(「選択した地物を処理」を含む)のパネルの上では描かない(#33)
 //   2026-12-23 v1.46 共通の設定「種別ボタンの表示」を 文字だけ / 絵と文字 / 絵だけ から選ぶ(絵と文字は、文字の幅を文字だけと同じにしてボタンを広げる)
 //   2026-12-18 v1.45 コードの整理(使っていない関数を消し、編集モードの判定と言語の判定を1つにまとめた。動きは同じ)
 //   2026-12-18 v1.44 ツールをオンにすると、開いている Vertex Tuner のパネルを閉じる(Vertex Tuner v2.15 以降)
@@ -191,7 +192,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.46 ---",
+      "--- Pen Sketch v1.47 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1068,6 +1069,18 @@ Item {
     return q.x >= 0 && q.x <= palette.width && q.y >= 0 && q.y <= palette.height;
   }
 
+  // QField の地物の一覧のパネル(objectName featureForm)の上か(v1.47、#33)。
+  // 「選択した地物を処理」もこのパネルの中に出る(QField 4.4 の QfFeatureListForm の状態 ProcessingAlgorithmsList / Form)。
+  // パネルはペンの操作を奪わないので、描画用の層も同じ操作を受け取り、パネルを透かして描いていた。
+  function onQfPanel(pos) {
+    try {
+      var ff = iface.findItemByObjectName("featureForm");
+      if (!ff || !ff.visible || ff.state === "Hidden" || ff.width <= 0 || ff.height <= 0) return false;
+      var q = ff.mapToItem(overlay, 0, 0);
+      return pos.x >= q.x && pos.x <= q.x + ff.width && pos.y >= q.y && pos.y <= q.y + ff.height;
+    } catch (e) { return false; }
+  }
+
   // 今のモードの出力先レイヤ。形が合わなければ null。
   function currentLayer() {
     if (mode === "") return null;
@@ -1537,6 +1550,8 @@ Item {
     enabled: plugin.mode !== "" && !plugin.dialogOpen
     // ペンで押したプラグインのボタン(v1.16)。押している間は描かない
     property var uiButton: null
+    // QField のパネルの上で始まった操作(描かずに無視する、v1.47)
+    property bool panelGesture: false
     // ペンで種別ボタンの一覧をスクロールしているか(v1.30、#12)。一覧の Flickable は指でしか動かないので、
     // 一覧の上で始まったペンの操作をここで受けて、上下の移動で一覧を動かす。タップは一覧の TapHandler が選択する。
     property bool paletteScroll: false
@@ -1596,6 +1611,7 @@ Item {
         if (moved >= 20) { plugin.log("Finger moved, not placing"); return; }
         var at = overlay.validPos(pp) ? pp : (overlay.validPos(p) ? p : null);
         if (!at) return;
+        if (plugin.onQfPanel(at)) { plugin.log("Tap on a QField panel, not placing"); return; }
         if (plugin.vertexMode) plugin.addVertexTap(at);
         else plugin.stampAt(at);
       }
@@ -1696,6 +1712,11 @@ Item {
             plugin.log("Button pressed with the pen");
             return;
           }
+          if (plugin.onQfPanel(p)) {
+            overlay.panelGesture = true;
+            plugin.log("Started on a QField panel (" + plugin.safe(function() { return iface.findItemByObjectName("featureForm").state; }) + "), not drawing");
+            return;
+          }
           if (overlay.touchCount === 0 && plugin.onPalette(p)) {
             paletteCoast.stop();   // 慣性で動いている途中なら止める
             overlay.paletteScroll = true;
@@ -1709,6 +1730,12 @@ Item {
           if (plugin.mode === "line" || plugin.mode === "polygon") plugin.strokeStart(p);
           else if (plugin.mode === "select") plugin.lassoStart(p);
         } else {
+          if (overlay.panelGesture) {
+            overlay.panelGesture = false;
+            overlay.pointPos = null;
+            overlay.startPos = null;
+            return;
+          }
           if (overlay.paletteScroll) {
             overlay.paletteScroll = false;
             // 離す直前の速さ(px/秒)。v1.31〜v1.33 は直近 100ms の平均で、払うと加速しているぶん遅めに出て、
@@ -1766,7 +1793,7 @@ Item {
       }
       // 注意: canceled は離した後にも届くことがあるので、ここでは「2本指」の印を付けない(v0.12 の不具合)
       onCentroidChanged: {
-        if (!active || overlay.uiButton) return;
+        if (!active || overlay.uiButton || overlay.panelGesture) return;
         var p = centroid.position;
         if (overlay.paletteScroll) {
           if (!overlay.validPos(p)) return;
@@ -2258,7 +2285,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.46)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.47)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2417,7 +2444,7 @@ Item {
     iface.addItemToPluginsToolbar(undoButton);
     iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.46 loaded");
+    log("Pen Sketch v1.47 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();

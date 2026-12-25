@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.17
+// Version: 2.20
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -13,6 +13,7 @@
 //   間引きモードでは、手書きの線のように多い頂点を減らす(曲線にはしない)。
 //   間引いてから挿入モードにかけると、少ない頂点を通るなめらかな曲線になる。
 //   移動モードでは、頂点をドラッグして動かす(v2.8)。
+//   変形モードでは、選択した地物全体の重心を基準に拡大縮小・回転する(v2.18)。
 //
 // 使い方:
 //   1. QField の 設定 → プラグイン →「URLからプラグインをインストール」で
@@ -70,6 +71,9 @@
 //   2026-12-18 v2.15 Pen Sketch のツールをオンにすると、このパネルを閉じる(Pen Sketch v1.44 が vertexTunerPanelClose を呼ぶ)
 //   2026-12-18 v2.16 QField の編集モード中はボタンをグレーにして開かない。編集モードに入ったらパネルを閉じる
 //   2026-12-18 v2.17 コードの整理(使っていない関数を消し、同じ関数を1つにまとめた。動きは同じ)
+//   2026-12-25 v2.18 「変形」タブを追加(#31)。選択した地物をまとめて拡大縮小・回転する。基準は選択した地物全体の重心
+//   2026-12-25 v2.19 編集で、QField の地物の一覧のパネルの上を押しても、下に隠れた頂点をつかまない(Pen Sketch #33 と同じ)
+//   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -126,7 +130,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.17 ---",
+            "--- Vertex Tuner v2.20 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -524,6 +528,101 @@ Item {
         return m ? m.length : 0;
     }
     // ============================================================
+    // ---- 変形(拡大縮小・回転、v2.18、#31) ----
+    // 選択した地物全体の重心。toXY(座標配列) で計算に使う座標(プロジェクトCRS)に直す。
+    // QGIS の重心と同じく、いちばん高い次元だけで求める:
+    // ポリゴンがあれば面積の重心(穴は引く)、なければ線の長さの重心、なければ点の平均
+    function geomsCentroid(geoms, toXY) {
+        toXY = toXY || function (q) { return q; };
+        var A = 0, ax = 0, ay = 0, L = 0, lx = 0, ly = 0, n = 0, px = 0, py = 0;
+        function ringArea(r) {
+            var pts = r.map(toXY), a = 0, cx = 0, cy = 0;
+            var ox = pts[0][0], oy = pts[0][1];   // 桁落ちを防ぐため最初の点を原点にする
+            for (var i = 0; i + 1 < pts.length; i++) {
+                var x0 = pts[i][0] - ox, y0 = pts[i][1] - oy, x1 = pts[i + 1][0] - ox, y1 = pts[i + 1][1] - oy;
+                var c = x0 * y1 - x1 * y0;
+                a += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c;
+            }
+            a /= 2;
+            if (a === 0) return null;
+            return { a: Math.abs(a), x: ox + cx / (6 * a), y: oy + cy / (6 * a) };
+        }
+        function addPoly(rings) {
+            rings.forEach(function (r, k) {
+                var c = ringArea(r);
+                if (!c) return;
+                var w = k === 0 ? c.a : -c.a;   // 1つめが外側、あとは穴
+                A += w; ax += w * c.x; ay += w * c.y;
+            });
+        }
+        function addLine(r) {
+            var pts = r.map(toXY);
+            for (var i = 0; i + 1 < pts.length; i++) {
+                var dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1], d = Math.sqrt(dx * dx + dy * dy);
+                L += d; lx += d * (pts[i][0] + pts[i + 1][0]) / 2; ly += d * (pts[i][1] + pts[i + 1][1]) / 2;
+            }
+        }
+        function addPt(q) { var p = toXY(q); n++; px += p[0]; py += p[1]; }
+        geoms.forEach(function (g) {
+            if (!g) return;
+            if (g.type === "POLYGON") addPoly(g.body);
+            else if (g.type === "MULTIPOLYGON") g.body.forEach(addPoly);
+            else if (g.type === "LINESTRING") addLine(g.body);
+            else if (g.type === "MULTILINESTRING") g.body.forEach(addLine);
+            else if (g.type === "POINT") addPt(g.body[0]);
+            else if (g.type === "MULTIPOINT") g.body.forEach(function (r) { addPt(r[0]); });
+        });
+        if (A > 0) return [ax / A, ay / A];
+        if (L > 0) return [lx / L, ly / L];
+        if (n > 0) return [px / n, py / n];
+        return null;
+    }
+    // 1点を中心 c で s 倍し、deg 度だけ時計回りに回す(地図の上が北のとき見た目で時計回り)
+    function xformXY(p, c, s, deg) {
+        var t = deg * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+        var dx = p[0] - c[0], dy = p[1] - c[1];
+        return [c[0] + s * (dx * cs + dy * sn), c[1] + s * (-dx * sn + dy * cs)];
+    }
+    // geoms を写して変形したものを返す(元は変えない)。Z・M はそのまま。
+    // toP: 地物の座標 → 計算の座標、toL: その逆(CRS が同じなら省いてよい)
+    // off: 最後に足す平行移動 [dx, dy](計算の座標、v2.20。省けば 0)
+    function xformGeoms(geoms, c, s, deg, toP, toL, off) {
+        var out = JSON.parse(JSON.stringify(geoms));
+        out.forEach(function (g) {
+            pathsInfo(g).forEach(function (info) {
+                info.path.forEach(function (q) {
+                    var p = toP ? toP(q) : q;
+                    var r = xformXY(p, c, s, deg);
+                    if (off) r = [r[0] + off[0], r[1] + off[1]];
+                    var l = toL ? toL(r) : r;
+                    q[0] = l[0]; q[1] = l[1];
+                });
+            });
+        });
+        return out;
+    }
+    // 画面上の点 (x, y) が、画面座標の形の上か(v2.20)。paths: [{ pts: [[x,y]...], poly: ポリゴンの輪か }]。
+    // 線・点は r 以内、ポリゴンは中(偶奇)か辺から r 以内
+    function hitShapes(paths, x, y, r) {
+        var inside = false;
+        for (var i = 0; i < paths.length; i++) {
+            var pts = paths[i].pts;
+            if (pts.length === 1) {
+                var ddx = pts[0][0] - x, ddy = pts[0][1] - y;
+                if (ddx * ddx + ddy * ddy <= r * r) return true;
+                continue;
+            }
+            for (var k = 0; k + 1 < pts.length; k++) {
+                var a = pts[k], b = pts[k + 1];
+                var vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy;
+                var t = L > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / L)) : 0;
+                var ex = a[0] + t * vx - x, ey = a[1] + t * vy - y;
+                if (ex * ex + ey * ey <= r * r) return true;
+                if (paths[i].poly && ((a[1] > y) !== (b[1] > y)) && x < a[0] + (y - a[1]) * vx / vy) inside = !inside;
+            }
+        }
+        return inside;
+    }
     // END-PURE
     // ============================================================
 
@@ -785,7 +884,7 @@ Item {
                 var wkt = geoms && geoms[i] ? buildWkt(geoms[i]) : target.read(i);
                 if (wkt === null) { skipped++; log("[" + i + "] shape not found"); continue; }
                 var nw;
-                if (mode === "move") {
+                if (mode === "move" || mode === "xform") {
                     if (!movedSet || !movedSet[i]) continue;   // 動かしていない地物は書き換えない
                     nw = wkt;
                 } else nw = processWkt(wkt, mode, roundness / 100, n, tol, minSp);
@@ -798,8 +897,8 @@ Item {
         }
         target.end();
         log("Result: ok " + done + " / failed " + skipped);
-        mainWindow.displayToast(tl((mode === "thin" ? "間引き " : mode === "move" ? "編集 " : "曲線化 ") + done + " 件" + (skipped ? "(失敗 " + skipped + ")" : ""),
-                                   (mode === "thin" ? "Thinned " : mode === "move" ? "Edited " : "Smoothed ") + done + (skipped ? " (failed " + skipped + ")" : "")));
+        mainWindow.displayToast(tl((mode === "thin" ? "間引き " : mode === "move" ? "編集 " : mode === "xform" ? "変形 " : "曲線化 ") + done + " 件" + (skipped ? "(失敗 " + skipped + ")" : ""),
+                                   (mode === "thin" ? "Thinned " : mode === "move" ? "Edited " : mode === "xform" ? "Transformed " : "Smoothed ") + done + (skipped ? " (failed " + skipped + ")" : "")));
     }
 
     // ---- 画面 ----------------------------------------------------
@@ -844,7 +943,11 @@ Item {
     property var keptPaths: []         // 変更後の頂点
     property var previewGeoms: []      // 選択した地物の解析済みの形(パネルを開いたときに取る)
     property bool previewOn: false
-    property string toolMode: "insert"   // "insert"(ベジェ挿入) / "thin"(間引き) / "move"(移動、v2.8)
+    property string toolMode: "insert"   // "insert"(ベジェ挿入) / "thin"(間引き) / "move"(移動、v2.8) / "xform"(変形、v2.18)
+    property var xformCenter: null     // 変形の基準点 = 選択した地物全体の重心(プロジェクトCRS、v2.18)
+    property var xformOffset: [0, 0]   // ドラッグで動かした量(プロジェクトCRS、v2.20)
+    property var xformHit: []          // 当たり判定用の形 [{ pts: プロジェクトCRS, poly }](v2.20)
+    property var xformDrag: null       // ドラッグ中 { unmap, start: 押した地図座標, off0 }
     // 移動モード(v2.8)。頂点を動かすと previewGeoms が変わり、挿入・間引きのプレビューと実行もその形を使う
     // v2.9 で頂点の追加・削除とスナップを足し、パネルのボタン名を「編集」にした
     property string editTool: "move"   // "move"(移動) / "add"(追加) / "delete"(削除)
@@ -921,6 +1024,10 @@ Item {
         previewGeoms.forEach(function (g) { op = op.concat(pathsOfGeom(g)); });
         origPaths = toProject(op);
         origGeoms = cloneGeoms(previewGeoms);
+        try {
+            xformCenter = geomsCentroid(previewGeoms, function (q) { return toProjectPt(q[0], q[1]); });
+            log("Transform center: " + (xformCenter ? xformCenter.map(fmtNum).join(", ") : "none"));
+        } catch (ec) { xformCenter = null; log("Centroid failed: " + ec); }
         // ポイントは編集の「移動」だけ(挿入・間引き・追加・削除はグレー。v2.9.1)
         pointSel = previewGeoms.length > 0 && previewGeoms.every(function (g) { return g && (g.type === "POINT" || g.type === "MULTIPOINT"); });
         if (pointSel) { toolMode = "move"; editTool = "move"; log("Points: Move only"); }
@@ -951,6 +1058,18 @@ Item {
         var tol = thin ? thinTolerance() : 0;
         var minSp = thin ? 0 : pxToMap(Math.round(spaceSlider.value));
         var cp = [];
+        if (toolMode === "xform") {
+            var polys = [];
+            xformedGeoms().forEach(function (g) {
+                var isPoly = g && (g.type === "POLYGON" || g.type === "MULTIPOLYGON");
+                pathsInfo(g).forEach(function (i) { cp.push(i.path); polys.push(isPoly); });
+            });
+            curvePaths = toProject(cp);
+            xformHit = curvePaths.map(function (pts, k) { return { pts: pts, poly: polys[k] }; });
+            keptPaths = curvePaths;
+            previewCanvas.requestPaint();
+            return;
+        }
         previewGeoms.forEach(function (g) {
             var ng = move ? g : thin ? thinGeom(g, tol) : smoothGeom(g, r, n, minSp);
             if (ng) cp = cp.concat(pathsOfGeom(ng));
@@ -1027,6 +1146,10 @@ Item {
         snapCand = null;
         snapMark = null;
         snapLayerCache = null;
+        xformCenter = null;
+        xformOffset = [0, 0];
+        xformHit = [];
+        xformDrag = null;
         previewCanvas.requestPaint();
     }
 
@@ -1086,6 +1209,46 @@ Item {
             if (previewGeoms[i] && origGeoms[i] && buildWkt(previewGeoms[i]) !== buildWkt(origGeoms[i])) { set[i] = true; n++; }
         }
         return n > 0 ? set : null;
+    }
+    // 変形(v2.18): 拡大率(%)と回転(度、時計回り)のスライダーの値で、previewGeoms を写して変形する。
+    // 計算はプロジェクトCRS(地図の見た目)で行い、レイヤの座標に戻す
+    function xformScale() { return Math.round(scaleSlider.value) / 100; }
+    function xformAngle() { return Math.round(rotSlider.value); }
+    function xformMoved() { return xformOffset[0] !== 0 || xformOffset[1] !== 0; }
+    function xformIdle() { return xformScale() === 1 && xformAngle() === 0 && !xformMoved(); }
+    function xformedGeoms() {
+        if (!xformCenter || xformIdle()) return previewGeoms;
+        var toP = crsDiffers ? function (q) { return toProjectPt(q[0], q[1]); } : null;
+        var toL = crsDiffers ? function (r) { return toLayerPt(r[0], r[1]); } : null;
+        return xformGeoms(previewGeoms, xformCenter, xformScale(), xformAngle(), toP, toL, xformOffset);
+    }
+    // 今の基準点(動かした分も足す)。拡大・回転は動かした先の重心のまわりで行う
+    function xformPivot() { return xformCenter ? [xformCenter[0] + xformOffset[0], xformCenter[1] + xformOffset[1]] : null; }
+    // 変形: 選択地物の上を押したら、まとめて動かす(v2.20)。それ以外は地図の操作になる
+    function hitXform(x, y) {
+        if (!previewOn || toolMode !== "xform" || xformHit.length === 0) return false;
+        try {
+            var map = screenMapper(mapCanvas.width, mapCanvas.height);
+            var sp = xformHit.map(function (h) { return { pts: h.pts.map(function (q) { return map(q); }), poly: h.poly }; });
+            return hitShapes(sp, x, y, hitRadius);
+        } catch (e) { return false; }
+    }
+    function xformDragStart(press) {
+        try {
+            var un = screenUnmapper(mapCanvas.width, mapCanvas.height);
+            xformDrag = { unmap: un, start: un(press.x, press.y), off0: xformOffset.slice() };
+        } catch (e) { xformDrag = null; log("Move start exception: " + e); }
+    }
+    function xformDragMove(pos) {
+        if (!xformDrag) return;
+        var p = xformDrag.unmap(pos.x, pos.y);
+        xformOffset = [xformDrag.off0[0] + p[0] - xformDrag.start[0], xformDrag.off0[1] + p[1] - xformDrag.start[1]];
+        updatePreview();
+    }
+    function xformDragEnd() {
+        if (!xformDrag) return;
+        xformDrag = null;
+        log("Moved by " + xformOffset.map(fmtNum).join(", "));
     }
     function midProject(m) { return toProjectPt((m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2); }
     function setEditTool(t) {
@@ -1417,6 +1580,17 @@ Item {
                     }
                     return;
                 }
+                // 変形: 基準点(重心)を十字で
+                if (plugin.toolMode === "xform" && plugin.xformCenter) {
+                    var cc = map(plugin.xformPivot());
+                    [["white", 6], ["#e53935", 3]].forEach(function (st) {
+                        ctx.strokeStyle = st[0]; ctx.lineWidth = st[1];
+                        ctx.beginPath();
+                        ctx.moveTo(cc[0] - 10, cc[1]); ctx.lineTo(cc[0] + 10, cc[1]);
+                        ctx.moveTo(cc[0], cc[1] - 10); ctx.lineTo(cc[0], cc[1] + 10);
+                        ctx.stroke();
+                    });
+                }
                 ctx.fillStyle = plugin.previewColor;
                 for (var i = 0; i < plugin.keptPaths.length; i++) {
                     var r = plugin.keptPaths[i];
@@ -1438,6 +1612,44 @@ Item {
         function onRotationChanged() { if (plugin.previewOn) previewCanvas.requestPaint(); }
     }
 
+    // 変形で選択地物をドラッグしてまとめて動かす入力欄(v2.20)。moveInput と同じく、
+    // 地物の上だけを自分の範囲にするので、地物から離れたところの操作は地図の移動・拡大になる
+    Item {
+        id: xformInput
+        parent: plugin.mapCanvas
+        anchors.fill: parent
+        z: 901
+        enabled: plugin.previewOn && plugin.toolMode === "xform"
+        visible: enabled
+        containmentMask: QtObject {
+            function contains(point: point): bool { return !plugin.onQfPanel(point) && plugin.hitXform(point.x, point.y); }
+        }
+        DragHandler {
+            target: null
+            dragThreshold: 0
+            acceptedDevices: PointerDevice.AllDevices
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: {
+                if (active) plugin.xformDragStart(centroid.pressPosition);
+                else plugin.xformDragEnd();
+            }
+            onCentroidChanged: { if (active) plugin.xformDragMove(centroid.position); }
+            onCanceled: plugin.log("Move canceled")
+        }
+    }
+
+    // QField の地物の一覧のパネル(objectName featureForm)の上か(v2.19、Pen Sketch v1.47 #33 と同じ)。
+    // 「選択した地物を処理」もこのパネルの中に出る。パネルの下に頂点が隠れていても、パネルの上の操作ではつかまない
+    property var qfFeatureForm: null
+    function onQfPanel(pos) {
+        try {
+            if (!qfFeatureForm) qfFeatureForm = iface.findItemByObjectName("featureForm");
+            var ff = qfFeatureForm;
+            if (!ff || !ff.visible || ff.state === "Hidden" || ff.width <= 0 || ff.height <= 0) return false;
+            var q = ff.mapToItem(moveInput, 0, 0);
+            return pos.x >= q.x && pos.x <= q.x + ff.width && pos.y >= q.y && pos.y <= q.y + ff.height;
+        } catch (e) { return false; }
+    }
     // 移動モードで頂点をつかむ入力欄(v2.8)。containmentMask で頂点の近くだけを
     // 自分の範囲にするので、頂点から離れたところの操作は下の地図に届く(v2.8 の実機で確認)
     Item {
@@ -1448,7 +1660,7 @@ Item {
         enabled: plugin.previewOn && plugin.toolMode === "move"
         visible: enabled
         containmentMask: QtObject {
-            function contains(point: point): bool { return plugin.hitTarget(point.x, point.y) >= 0; }
+            function contains(point: point): bool { return !plugin.onQfPanel(point) && plugin.hitTarget(point.x, point.y) >= 0; }
         }
         // タップ(追加・削除)。押した時点で受け取り、QField の地物のタップや長押しの選択には渡さない(v2.9)
         // 追加ではドラッグ(DragHandler)に引き継げるよう、別の種類のハンドラーへの横取りは認める。
@@ -1602,7 +1814,9 @@ Item {
             spaceSlider.value = getVal("minSpacePx", 0);
             divSlider.value = getVal("divisions", 8);
             var md = getVal("mode", 0);
-            plugin.toolMode = md === 1 ? "thin" : md === 2 ? "move" : "insert";
+            plugin.toolMode = md === 1 ? "thin" : md === 2 ? "move" : md === 3 ? "xform" : "insert";
+            scaleSlider.value = 100;   // 変形は毎回 100%・0° から
+            rotSlider.value = 0;
             var et = getVal("editTool", 0);
             plugin.editTool = et === 1 ? "add" : et === 2 ? "delete" : "move";
             plugin.snapMode = Math.max(0, Math.min(2, getVal("snap", 0)));
@@ -1613,7 +1827,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.17", "Vertex Tuner v2.17") +
+                text: tl("頂点調整 v2.20", "Vertex Tuner v2.20") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1629,12 +1843,13 @@ Item {
                     ModeTab { enabled: !plugin.pointSel; text: tl("挿入", "Insert"); selected: plugin.toolMode === "insert"; onClicked: { plugin.toolMode = "insert"; plugin.updatePreview(); } }
                     ModeTab { enabled: !plugin.pointSel; text: tl("間引き", "Thin"); selected: plugin.toolMode === "thin"; onClicked: { plugin.toolMode = "thin"; plugin.updatePreview(); } }
                     ModeTab { text: tl("編集", "Edit"); selected: plugin.toolMode === "move"; onClicked: { plugin.toolMode = "move"; plugin.updatePreview(); } }
+                    ModeTab { text: tl("変形", "Transform"); selected: plugin.toolMode === "xform"; onClicked: { plugin.toolMode = "xform"; plugin.updatePreview(); } }
                 }
             }
             // モードごとの項目。StackLayout は高い方に合わせるので、切り替えてもパネルの大きさが変わらない(v2.5)
             StackLayout {
                 Layout.fillWidth: true
-                currentIndex: plugin.toolMode === "move" ? 2 : plugin.toolMode === "thin" ? 1 : 0
+                currentIndex: plugin.toolMode === "xform" ? 3 : plugin.toolMode === "move" ? 2 : plugin.toolMode === "thin" ? 1 : 0
                 ColumnLayout {
                     spacing: 6
                     RowLayout {
@@ -1734,6 +1949,50 @@ Item {
                     }
                     Item { Layout.fillHeight: true }
                 }
+                // 変形(v2.18、#31): 拡大縮小と回転。基準は選択した地物全体の重心
+                ColumnLayout {
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: tl("拡大 ", "Scale ") + Math.round(scaleSlider.value) + "%"; Layout.preferredWidth: 100 }
+                        PenButton { text: "−"; flat: true; fontSize: 22; onClicked: scaleSlider.step(-1) }
+                        BigSlider {
+                            id: scaleSlider
+                            Layout.fillWidth: true
+                            from: 10; to: 300; stepSize: 1; value: 100
+                            onValueChanged: plugin.updatePreview()
+                        }
+                        PenButton { text: "+"; flat: true; fontSize: 22; onClicked: scaleSlider.step(1) }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: tl("回転 ", "Rotate ") + Math.round(rotSlider.value) + "°"; Layout.preferredWidth: 100 }
+                        PenButton { text: "−"; flat: true; fontSize: 22; onClicked: rotSlider.step(-1) }
+                        BigSlider {
+                            id: rotSlider
+                            Layout.fillWidth: true
+                            from: -180; to: 180; stepSize: 1; value: 0
+                            onValueChanged: plugin.updatePreview()
+                        }
+                        PenButton { text: "+"; flat: true; fontSize: 22; onClicked: rotSlider.step(1) }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            text: tl("地物をドラッグで移動。基準は選択した地物全体の重心(赤い十字)。回転は時計回りが +",
+                                     "Drag a feature to move. Around the centroid of all selected features (red cross). Clockwise is +")
+                            font.pixelSize: 12; opacity: 0.7
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        }
+                        PenButton {
+                            text: tl("リセット", "Reset")
+                            enabled: !(Math.round(scaleSlider.value) === 100 && Math.round(rotSlider.value) === 0 && !(plugin.xformOffset[0] !== 0 || plugin.xformOffset[1] !== 0))
+                            opacity: enabled ? 1 : 0.4
+                            onClicked: { scaleSlider.value = 100; rotSlider.value = 0; plugin.xformOffset = [0, 0]; plugin.updatePreview(); }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -1748,9 +2007,21 @@ Item {
                         setVal("divisions", Math.round(divSlider.value));
                         setVal("thinPx", plugin.thinPxOf(thinSlider.value));
                         // ポイントで「編集」に固定したときは、ライン・ポリゴン用に覚えたモードを変えない
-                        if (!plugin.pointSel) setVal("mode", plugin.toolMode === "thin" ? 1 : plugin.toolMode === "move" ? 2 : 0);
+                        if (!plugin.pointSel) setVal("mode", plugin.toolMode === "thin" ? 1 : plugin.toolMode === "move" ? 2 : plugin.toolMode === "xform" ? 3 : 0);
                         var sel = plugin.previewSel;
                         var mode = plugin.toolMode;
+                        if (mode === "xform") {
+                            if (plugin.xformIdle() || !plugin.xformCenter) {
+                                mainWindow.displayToast(tl("移動・拡大・回転していません", "Not moved, scaled or rotated"));
+                                return;
+                            }
+                            var xg = plugin.xformedGeoms(), all = {};
+                            for (var xi = 0; xi < xg.length; xi++) all[xi] = true;
+                            plugin.log("Transform: scale=" + Math.round(scaleSlider.value) + "% rotate=" + plugin.xformAngle() + "deg move=" + plugin.xformOffset.map(plugin.fmtNum).join(","));
+                            settingsPanel.close();
+                            run("xform", 0, 0, sel, 0, 0, xg, all);
+                            return;
+                        }
                         var movedSet = plugin.changedFeatures();
                         if (mode === "move" && !movedSet) {
                             mainWindow.displayToast(tl("頂点を変更していません", "No vertex has been changed"));
@@ -1829,6 +2100,6 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.17 loaded");
+        log("Vertex Tuner v2.20 loaded");
     }
 }
