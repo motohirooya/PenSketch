@@ -5,7 +5,7 @@ A QField app plugin that tunes the vertices of the selected lines / polygons. It
 - Insert: a Bezier curve through every original vertex. Unlike the standard smoothing, the vertices stay where they are; points on the curve are added between them.
 - Thin: removes vertices while keeping the shape.
 - Edit: move, add and delete vertices (with snapping).
-- Transform: scale and rotate the selected features together.
+- Transform: move, scale and rotate the selected features together.
 
 Author: motohirooya / License: MIT
 
@@ -51,9 +51,11 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
    - For points only Edit > Move is available (the rest is grayed out)
 
    Transform (scale and rotate):
+   - Drag a selected feature (near a line or point, inside a polygon) to move them all; elsewhere the map pans as usual
    - Scale: 10-300%. Rotate: -180 to 180 degrees (clockwise is +)
    - The base point is the centroid of all selected features (red cross): the area centroid if there are polygons, otherwise the length centroid of the lines, otherwise the mean of the points
-   - Reset returns to 100% / 0 degrees; the panel always opens at 100% / 0 degrees
+   - Scaling and rotation use the centroid after the move
+   - Reset returns to no move / 100% / 0 degrees; the panel always opens that way
    - Works for points too
 
    Thinning first and then inserting gives a smooth curve through fewer vertices. The preview follows the slider. Press "Run" to rewrite and save the selected features.
@@ -68,6 +70,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-25 v2.20 Transform: drag the selected features to move them together
 - 2026-12-25 v2.19 Edit: pressing on QField's feature list panel no longer grabs a vertex hidden under it
 - 2026-12-25 v2.18 new Transform tab (scale and rotate the selected features together around their overall centroid)
 - 2026-12-18 v2.17 code cleanup (no change in behavior)
