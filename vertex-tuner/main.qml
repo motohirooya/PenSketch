@@ -130,7 +130,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.20 ---",
+            "--- Vertex Tuner v2.20.1 (debug) ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1827,7 +1827,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.20", "Vertex Tuner v2.20") +
+                text: tl("頂点調整 v2.20.1", "Vertex Tuner v2.20.1") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -2095,11 +2095,32 @@ Item {
         function onStateChanged() { plugin.onQfStateChanged(); }
     }
 
+    // デバッグ(v2.20.1): オフにしても次の起動で読み込まれる件。QField はプラグインの状態を
+    // /qfield/plugins/<main.qml のパスの / を _ にしたもの>/ に uuid・userEnabled・permissionGranted で持つ。
+    // 今のパスの値と、QField が知っている状態を出す
+    function logPluginState() {
+        try {
+            var url = String(Qt.resolvedUrl("main.qml"));
+            var path = decodeURIComponent(url.replace(/^file:\/\//, ""));
+            var key = "/qfield/plugins/" + path.replace(/\//g, "_");
+            log("Plugin path: " + path);
+            ["uuid", "userEnabled", "permissionGranted"].forEach(function (k) {
+                log("  " + k + "=" + safe(function () { return settings.value(key + "/" + k, "(none)"); }));
+            });
+            var dir = path.replace(/\/main\.qml$/, "");
+            var uuid = dir.substring(dir.lastIndexOf("/") + 1);
+            log("  isAppPluginEnabled(" + uuid + ")=" + safe(function () { return pluginManager.isAppPluginEnabled(uuid); }));
+            var list = safe(function () { return pluginManager.availableAppPlugins; });
+            log("  availableAppPlugins=" + (list && list.length !== undefined ? list.length : list));
+        } catch (e) { log("Plugin state failed: " + e); }
+    }
+
     Component.onCompleted: {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.20 loaded");
+        log("Vertex Tuner v2.20.1 (debug) loaded");
+        logPluginState();
     }
 }
