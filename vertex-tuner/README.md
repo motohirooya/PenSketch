@@ -70,6 +70,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-26 v2.21 tells Pen Sketch when the panel opens and closes (Pen Sketch v1.49 or later hides its band meanwhile)
 - 2026-12-25 v2.20 Transform: drag the selected features to move them together
 - 2026-12-25 v2.19 Edit: pressing on QField's feature list panel no longer grabs a vertex hidden under it
 - 2026-12-25 v2.18 new Transform tab (scale and rotate the selected features together around their overall centroid)
