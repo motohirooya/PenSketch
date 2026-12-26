@@ -2,12 +2,12 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.47
+// Version: 1.48
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
 //   Pen Auto Split(ペンで線)と Point Stamp(ペンで点)を統合したプラグイン。
-//   ツールバーのポイント・ライン・ポリゴン・範囲選択のボタンでモードを選び、ペン(または指)で地図に描くと、
+//   ツールバーのペンのボタンでオンにし、画面の下の帯でレイヤを選んで、ペン(または指)で地図に描くと、
 //   属性フォームを開かずにそのまま地物として保存する。
 //   - ポイント: ペンが触れた最初の1点に点を置く(ペンが少し動いても1点だけ)
 //   - ライン : ペンを離した瞬間に線を確定する。次に書いた線は新しい地物になる
@@ -20,14 +20,12 @@
 // 使い方:
 //   1. QField の 設定 → プラグイン →「URLからプラグインをインストール」で
 //      このプラグインの zip の URL を入れてインストールし、有効にする
-//   2. 初めて使うときは折りたたみボタンだけが出る。押して「ペンを使用する」をオンにするか決める(初期値オフ=指でも描ける)
-//   3. 各ツールのボタンを長押しして、その形の出力先レイヤ(必須)と
-//      種別フィールド(値マップのあるフィールド、または「種別なし」)を選ぶ。OK でそのツールがオンになる
-//   4. ボタンをタップするとその形のモードになる。もう一度タップするとオフ。
-//      別の形のボタンを押すと切り替わる
-//   5. 描く(「ペンを使用する」オンはペンで描き指で地図を動かす。オフは指でも描け、2本指で地図を動かす)
-//   6. 折りたたみボタンをタップするとツールのボタンが開閉する。長押しで共通の設定(入力方法、デバッグログ)。
-//      スマートフォンではツールをオンにすると自動で折りたたむ
+//   2. 初めて使うときは、ツールバーのペンのボタンを押して「ペンを使用する」をオンにするか決める(初期値オフ=指でも描ける)
+//   3. ペンのボタンのタップでオン・オフ、長押しで共通の設定(入力方法、デバッグログ)。オンの間、画面の下に帯が出る
+//   4. 帯は左から 描く / 範囲選択 / レイヤ名(タップで一覧から切り替え) / レイヤの設定。描く形はレイヤの種類で決まる
+//   5. 値マップ付きの TYPE フィールドがあるレイヤは、そのまま一覧に出る。無いレイヤは「隠す」が初期値で、
+//      レイヤの設定で「種別なし」か別のフィールドに変えると一覧に出て描けるようになる
+//   6. 描く(「ペンを使用する」オンはペンで描き指で地図を動かす。オフは指でも描け、2本指で地図を動かす)
 //
 // 前提:
 //   - ポイントの出力先は Point / MultiPoint、ラインは LineString / MultiLineString、
@@ -37,9 +35,11 @@
 //     コレクションが無いときは「マークアップ(新しいコレクション)」で「Pen Sketch」を作る(v1.36 で実機確認)。色は画面左の一覧(10色)から選ぶ(v1.40)
 //   - 他の属性は入力しないので、NOT NULL などの制約は既定値で満たしておくこと
 //   - 座標はプロジェクトCRSで取得する。レイヤCRSが違う場合は変換を試みる(この部分は実機未確認)
-//   - 各ツールの設定はプロジェクトごとに記憶する(QtCore の Settings)
+//   - 出力先と種別の設定はプロジェクトごと・レイヤごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-26 v1.48 画面の下に今のレイヤ名の帯を出し、タップで一覧から出力先を切り替える(#34)。ツールバーのボタンは1つにする。
+//                    種別の設定(隠す・種別なし・フィールド)はレイヤごとに覚える
 //   2026-12-25 v1.47 QField の地物の一覧(「選択した地物を処理」を含む)のパネルの上では描かない(#33)
 //   2026-12-23 v1.46 共通の設定「種別ボタンの表示」を 文字だけ / 絵と文字 / 絵だけ から選ぶ(絵と文字は、文字の幅を文字だけと同じにしてボタンを広げる)
 //   2026-12-18 v1.45 コードの整理(使っていない関数を消し、編集モードの判定と言語の判定を1つにまとめた。動きは同じ)
@@ -123,13 +123,19 @@ Item {
     select: { target: "output", layer: "", items: [], sel: -1, field: "" }
   })
 
-  property string lastDrawMode: "point"   // 範囲選択で「出力先」を使うときの元になるモード
+  property string lastDrawMode: "point"   // 今のレイヤの形。描くときと、範囲選択で「出力先」を使うときに使う
+
+  // ---- レイヤ名の帯(#34、v1.48) ----
+  // barOn: Pen Sketch がオン(帯が出ている)か。mode とは別で、描く・範囲選択のどちらも選んでいない状態がある
+  property bool barOn: false
+  // 帯に出すレイヤ(refreshBar で更新)。barName が "" なら未選択
+  property string barKind: "point"
+  property string barName: ""
+  property string barLabel: ""
 
   // ---- 共通の設定(端末ごとに記憶する) ----
-  property bool expanded: true            // ツールのボタンを開いているか
   property string inputMode: "finger"     // "pen"(ペンを使用する) / "finger"(指でも描く、初期値)
   property bool inputModeSet: false       // 入力方法を一度でも設定したか(未設定なら初回の設定画面を出す)
-  property string pendingStart: ""        // 初回の設定画面の後にオンにするツール
   // 指でも描けるか
   property bool fingerAllowed: inputMode === "finger"
 
@@ -145,8 +151,11 @@ Item {
     try { var v = Number(mainWindow.sceneLeftMargin); return isNaN(v) ? 0 : v; } catch (e) { return 0; }
   }
   onLeftSafeMarginChanged: log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")")
-  // 設定画面のどれかを開いているか(v1.43)
-  property bool dialogOpen: settingsDialog.visible || commonDialog.visible || debugDialog.visible
+  property real topSafeMargin: { try { var v = Number(mainWindow.sceneTopMargin); return isNaN(v) ? 0 : v; } catch (e) { return 0; } }
+  property real rightSafeMargin: { try { var v = Number(mainWindow.sceneRightMargin); return isNaN(v) ? 0 : v; } catch (e) { return 0; } }
+  property real bottomSafeMargin: { try { var v = Number(mainWindow.sceneBottomMargin); return isNaN(v) ? 0 : v; } catch (e) { return 0; } }
+  // 設定画面のどれかを開いているか(v1.43)。レイヤの一覧も含む(v1.48)
+  property bool dialogOpen: settingsDialog.visible || commonDialog.visible || debugDialog.visible || layerPopup.visible
   property var typeItems: []
   property int selectedIndex: -1
   property bool showPalette: false   // 種別フィールドがある(「種別なし」でない)モードのとき true
@@ -192,7 +201,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.47 ---",
+      "--- Pen Sketch v1.48 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -418,20 +427,15 @@ Item {
     return out;
   }
 
-  // その形のレイヤ名の一覧(非表示も含む)。
-  function layerNamesFor(m) {
+  // 出力先にできるマークアップ。コレクションごとに「@markup:uuid」(v1.39)。無ければ新しく作る用の「@markup」。
+  // QField 4.4 より前は空
+  function markupNames() {
     var names = [];
-    var all = allVectorLayers();
-    for (var i = 0; i < all.length; i++) {
-      try { if (wkbMatches(m, all[i].layer.wkbType())) names.push(all[i].name); } catch (e) {}
-    }
-    // QField 4.4 のマークアップ。コレクションごとに「@markup:uuid」(v1.39)。無ければ新しく作る用の「@markup」
-    if (markupAvailable()) {
-      var cs = [];
-      try { cs = markupManager.collections; } catch (e2) { log("markupManager.collections exception: " + e2); }
-      for (var j = 0; j < cs.length; j++) { try { names.push(markupKey + ":" + cs[j].uuid); } catch (e3) {} }
-      if (cs.length === 0) names.push(markupKey);
-    }
+    if (!markupAvailable()) return names;
+    var cs = [];
+    try { cs = markupManager.collections; } catch (e2) { log("markupManager.collections exception: " + e2); }
+    for (var j = 0; j < cs.length; j++) { try { names.push(markupKey + ":" + cs[j].uuid); } catch (e3) {} }
+    if (cs.length === 0) names.push(markupKey);
     return names;
   }
 
@@ -516,7 +520,7 @@ Item {
       return false;
     }
     var col = markupCollection(true, cfg[mode].layer);
-    if (!col) { toast(tl("マークアップのコレクションが見つかりません(長押しで設定)", "Markup collection not found (long-press for settings)")); return false; }
+    if (!col) { toast(tl("マークアップのコレクションが見つかりません(帯の右端の設定を確認)", "Markup collection not found (check the layer settings)")); return false; }
     try {
       var pc = mapCanvas.mapSettings.destinationCrs;
       var wgs = CoordinateReferenceSystemUtils.wgs84Crs();
@@ -559,21 +563,6 @@ Item {
     return false;
   }
 
-  // 選択肢の表示名(非表示のレイヤには印を付ける)
-  function layerLabels(names) {
-    var out = [];
-    for (var i = 0; i < names.length; i++) {
-      if (isMarkup(names[i])) {
-        var mc = markupByUuid(markupUuidOf(names[i]));
-        out.push(mc ? tl("マークアップ: ", "Markups: ") + mc.name : tl("マークアップ(新しいコレクション)", "Markups (new collection)"));
-        continue;
-      }
-      var l = layerByName(names[i]);
-      out.push(names[i] + (l && !isLayerVisible(l) ? tl("(非表示)", " (hidden)") : ""));
-    }
-    return out;
-  }
-
   // ---- 設定の記憶(プロジェクトごと) ----
   // QtCore の Settings は実機で再起動後も値が残ることを確認済み(Pen Auto Split v0.4)。
   // import できない環境でプラグイン全体が読めなくなるのを避けるため createQmlObject で作る。
@@ -590,9 +579,12 @@ Item {
     var f = "";
     try { f = String(qgisProject.fileName || ""); } catch (e) {}
     // パスをそのままキーにすると区切り記号が入るので、短いハッシュにする
+    return "p" + hashText(f);
+  }
+  function hashText(f) {
     var h = 0;
     for (var i = 0; i < f.length; i++) h = ((h * 31) + f.charCodeAt(i)) | 0;
-    return "p" + (h >>> 0).toString(16);
+    return (h >>> 0).toString(16);
   }
 
   function storeGet(m, k, def) {
@@ -619,7 +611,6 @@ Item {
     try { store.setValue("global_" + k, v); store.sync(); } catch (e) { log("setValue failed: " + e); }
   }
   function loadGlobal() {
-    expanded = storeGetGlobal("expanded", "true") !== "false";
     // v1.7 から「ペンを使用する」のチェック(キー usePen)。以前の inputMode は引き継がず、
     // 更新後は未設定として初回の設定画面をもう一度出す(#14)
     var up = storeGetGlobal("usePen", "");
@@ -630,33 +621,158 @@ Item {
     symbolStyle = st;
     inputMode = up === "true" ? "pen" : "finger";
     log("Common settings: input=" + (inputModeSet ? inputModeName(inputMode) : "not set") + "" +
-        " -> finger drawing=" + (fingerAllowed ? "yes" : "no") + " / buttons=" + (expanded ? "expanded" : "collapsed"));
+        " -> finger drawing=" + (fingerAllowed ? "yes" : "no"));
   }
-  // 画面が小さいか(短い辺が 600px 未満ならスマートフォンとみなす)
-  function isSmallScreen() {
-    try {
-      var w = mainWindow.width, h = mainWindow.height;
-      return Math.min(w, h) < 600;
-    } catch (e) { return false; }
-  }
-
-  // スマートフォンでは、ツールをオンにしたら自動で折りたたむ(ズームボタンと重ならないように)
-  function autoCollapse() {
-    if (expanded && isSmallScreen()) {
-      expanded = false;   // 記憶はしない(次に開いたときも同じように閉じる)
-      log("Small screen, collapsing (" + safe(function() { return mainWindow.width + "x" + mainWindow.height; }) + ")");
-    }
-  }
-
-  // 初回の設定画面を出す(折りたたみボタンから。ツールのボタンは設定が済むまで出ない)
+  // 初回の設定画面を出す(設定が済むと、そのままオンになる)
   function openFirstRun() {
-    pendingStart = "";
     commonDialog.firstRun = true;
     commonDialog.open();
   }
-  function setExpanded(v) {
-    expanded = v;
-    storeSetGlobal("expanded", v ? "true" : "false");
+
+  // ---- レイヤごとの種別の設定(#34、v1.48) ----
+  // 覚える値: "hide"(一覧に出さない) / "none"(種別なし) / "field:フィールド名"。覚えていなければ "" 。
+  // 種別は、値マップ付きの TYPE フィールドがあればそれ、無ければ「隠す」が初期値
+  function layerKey(name) { return "layer_" + hashText(String(name)); }
+  function savedLayerSetting(name) { return storeGet(layerKey(name), "set", ""); }
+  function saveLayerSetting(name, v) {
+    storeSet(layerKey(name), "set", v);
+    try { store.sync(); } catch (e) {}
+    log("Layer setting: " + name + " = " + v);
+  }
+  // 値マップ付きの TYPE フィールド(大文字小文字は区別しない)。無ければ ""。
+  // 調べるのに時間がかかるので、見つかったものだけレイヤの id で覚えておく
+  property var typeFieldCache: ({})
+  function typeFieldOf(layer) {
+    if (!layer) return "";
+    var id = safe(function() { return layer.id; });
+    if (typeFieldCache[id]) return typeFieldCache[id];
+    var names = fieldNames(layer).filter(function(n) { return n.toUpperCase() === "TYPE"; });
+    if (names.length === 0) return "";
+    var maps = scanValueMaps(layer);
+    for (var i = 0; i < names.length; i++) if (maps[names[i]]) { typeFieldCache[id] = names[i]; return names[i]; }
+    return "";
+  }
+  // そのレイヤの種別の設定(覚えた値、無ければ初期値)。マークアップは色を選ぶので "none"
+  function layerSetting(name) {
+    if (isMarkup(name)) return "none";
+    var st = savedLayerSetting(name);
+    if (st !== "") return st;
+    var f = typeFieldOf(layerByName(name));
+    return f !== "" ? "field:" + f : "hide";
+  }
+
+  // レイヤの形。point / line / polygon。どれでもなければ ""
+  function kindOf(layer) {
+    var ks = ["point", "line", "polygon"];
+    try { var t = layer.wkbType(); for (var i = 0; i < ks.length; i++) if (wkbMatches(ks[i], t)) return ks[i]; } catch (e) {}
+    return "";
+  }
+  // レイヤの一覧の元。[{ kind, name, label, markup }]。マークアップは1つのコレクションに3種類とも描けるので3行にする。
+  // withHidden: 「隠す」のレイヤも入れる(レイヤの設定用)
+  function layerEntries(withHidden) {
+    var out = [], ks = ["point", "line", "polygon"];
+    var mks = markupNames();
+    for (var i = 0; i < mks.length; i++)
+      for (var k = 0; k < ks.length; k++) out.push({ kind: ks[k], name: mks[i], label: entryLabel(ks[k], mks[i]), markup: true });
+    var all = allVectorLayers();
+    for (var j = 0; j < all.length; j++) {
+      var kd = kindOf(all[j].layer);
+      if (kd === "" || (!withHidden && layerSetting(all[j].name) === "hide")) continue;
+      out.push({ kind: kd, name: all[j].name, label: entryLabel(kd, all[j].name), markup: false });
+    }
+    return out;
+  }
+  function entryLabel(kind, name) {
+    if (isMarkup(name)) {
+      var mc = markupByUuid(markupUuidOf(name));
+      return (mc ? mc.name : tl("新しいコレクション", "New collection")) + tl("(", " (") + modeLabel(kind) + tl(")", ")");
+    }
+    var l = layerByName(name);
+    return name + (l && !isLayerVisible(l) ? tl("(非表示)", " (hidden)") : "");
+  }
+
+  // レイヤを出力先にする。そのレイヤの種別の設定と、最後に選んだ種別を読み込む
+  function chooseLayer(kind, name) {
+    var c = cfg[kind], st = layerSetting(name);
+    c.layer = name;
+    c.field = st.indexOf("field:") === 0 ? st.substring(6) : "";
+    c.typeValue = storeGet(layerKey(name), "type", "");
+    lastDrawMode = kind;
+    saveCfg(kind);
+    log("Layer chosen: " + modeName(kind) + " " + name + " (" + st + ")");
+  }
+
+  // 帯の表示を今の状態に合わせる。範囲選択で別のレイヤを対象にしているときは、そのレイヤを出す
+  function refreshBar() {
+    var k = lastDrawMode, n = cfg[lastDrawMode].layer;
+    if (mode === "select" && cfg.select.target === "layer") { n = cfg.select.layer; k = kindOf(layerByName(n)) || k; }
+    if (n !== "" && !isMarkup(n) && !layerByName(n)) n = "";
+    if (markupUuidOf(n) !== "" && !markupByUuid(markupUuidOf(n))) n = "";
+    barKind = k;
+    barName = n;
+    // マークアップは形を絵で示すので、幅の狭い帯では名前だけにする
+    var mc = isMarkup(n) ? markupByUuid(markupUuidOf(n)) : null;
+    barLabel = n === "" ? tl("レイヤを選ぶ", "Choose a layer") : mc ? mc.name : entryLabel(k, n);
+  }
+
+  // ツールバーのボタンのタップ: オン・オフ
+  property double lastPowerTap: 0
+  function powerTap() {
+    // 1回のペンのタップが2回届いても、オンにしてすぐオフにしないようにする
+    var now = Date.now();
+    if (now - lastPowerTap < 300) { log("Button tapped twice within 300ms, ignored"); return; }
+    lastPowerTap = now;
+    refreshLanguage();
+    if (!inputModeSet) { openFirstRun(); return; }
+    if (drawingVertices) { toast(tl("描いている途中です。先に確定か破棄をしてください", "Confirm or discard the shape first")); return; }
+    if (barOn) powerOff("button"); else powerOn();
+  }
+  function powerOn() {
+    if (qfEditMode) { toast(tl("編集モードでは使用できません", "Not available in edit mode")); return; }
+    ensureLoaded();
+    findQfItems();
+    barOn = true;
+    log("Pen Sketch on");
+    refreshBar();
+    if (barName !== "") toggleMode(lastDrawMode);
+    else openLayerList();
+  }
+  function powerOff(why) {
+    log("Pen Sketch off (" + why + ")");
+    layerPopup.close();
+    barOn = false;
+    mode = "";
+    clearVertices();
+    syncPalette();
+  }
+
+  // レイヤの一覧を開く(帯のレイヤ名のタップ)
+  function openLayerList() {
+    ensureLoaded();
+    layerPopup.entries = layerEntries(false);
+    log("Layer list: " + layerPopup.entries.length + " entries");
+    layerPopup.open();
+  }
+  // 一覧で選んだとき。範囲選択中なら、そのレイヤを対象にして範囲選択を続ける。それ以外は描く
+  function pickLayer(e) {
+    layerPopup.close();
+    var sel = mode === "select";
+    chooseLayer(e.kind, e.name);
+    if (sel) {
+      cfg.select.target = "output";
+      saveCfg("select");
+      syncPalette();
+    } else {
+      mode = "";
+      toggleMode(e.kind);
+    }
+  }
+  // プロジェクトを開き直したら、レイヤが入れ替わるのでオフにする
+  Connections {
+    target: iface
+    ignoreUnknownSignals: true
+    function onLoadProjectTriggered() { plugin.typeFieldCache = {}; if (plugin.barOn) plugin.powerOff("project change"); }
+    function onLoadProjectEnded() { plugin.typeFieldCache = {}; }
   }
 
   function saveCfg(m) {
@@ -669,6 +785,8 @@ Item {
       storeSet(m, "field", cfg[m].field);
       storeSet(m, "type", cfg[m].typeValue);
       if (m !== "point") storeSet(m, "draw", cfg[m].draw);
+      if (cfg[m].layer !== "") storeSet(layerKey(cfg[m].layer), "type", cfg[m].typeValue);
+      storeSet("bar", "kind", lastDrawMode);
     }
     try { store.sync(); } catch (e) {}
   }
@@ -687,7 +805,19 @@ Item {
       if (ms[i] !== "point") c.draw = storeGet(ms[i], "draw", "free") === "vertex" ? "vertex" : "free";
       c.items = [];
       c.sel = -1;
+      // v1.47 までの、形ごとの設定を引き継ぐ(TYPE の無いレイヤも「隠す」にしない)
+      if (c.layer !== "" && !isMarkup(c.layer) && savedLayerSetting(c.layer) === "") {
+        saveLayerSetting(c.layer, c.field === "" ? "none" : "field:" + c.field);
+        storeSet(layerKey(c.layer), "type", c.typeValue);
+      }
     }
+    // 最後に使ったレイヤの形。覚えていなければ、出力先のある最初の形
+    var bk = storeGet("bar", "kind", "");
+    if (ms.indexOf(bk) < 0) {
+      bk = "point";
+      for (var b = 0; b < ms.length; b++) if (cfg[ms[b]].layer !== "") { bk = ms[b]; break; }
+    }
+    lastDrawMode = bk;
     cfg.select.target = storeGet("select", "target", "output");
     cfg.select.layer = storeGet("select", "layer", "");
     log("Settings loaded (" + pk + "): point=" + (cfg.point.layer || "not selected") + "/" + (cfg.point.field || "no type") +
@@ -803,6 +933,7 @@ Item {
     iconAndText = !iconOnly && showSymbols && any;
     var vm = (mode === "line" || mode === "polygon") && cfg[mode].draw === "vertex";
     if (vm !== vertexMode) { vertexMode = vm; if (!vm) clearVertices(); }
+    refreshBar();
   }
 
   // ---- 種別のシンボルの絵(#6) ----
@@ -905,23 +1036,9 @@ Item {
     if (m === mode) syncPalette();
   }
 
-  // ボタンを押したとき。同じ形ならオフ、違えば切り替え。出力先が未選択なら設定を開く(#8)。
-  // 折りたたみボタンのタップ(#15)。折りたたまれていてツールが選ばれているときは、
-  // ツールを解除してから展開する(解除か別のツールを選ぶために押すことがほとんどのため)。
-  // メッセージは出さない(ボタンの絵が鉛筆に戻るので分かる)。展開中に押したときは、ツールを選んだまま閉じる
-  function menuTapped() {
-    if (!expanded && mode !== "") {
-      log(modeName(mode) + " off (by expanding)");
-      mode = "";
-      clearVertices();
-      syncPalette();
-    }
-    setExpanded(!expanded);
-  }
-
   // ほかのプラグイン(Vertex Tuner など)から、Pen Sketch のツールをオフにしてもらう(v1.26)。
   // ツールがオンだと描画用の層(z 1000)がペンの操作を先に取り、Vertex Tuner の「移動」ができないため。
-  // QField の選択は消さない。オンだったかどうかを返す。
+  // QField の選択は消さない。帯は残す(v1.48)。ツールがオンだったかどうかを返す。
   function penSketchToolOff(caller) {
     var who = caller ? String(caller) : "(unknown)";
     if (mode === "") { log(who + " asked to turn the tool off: already off"); return false; }
@@ -949,15 +1066,10 @@ Item {
     } catch (e) { log("Could not close the Vertex Tuner panel: " + e); }
   }
 
+  // 描く(m は point / line / polygon)か範囲選択(select)をオンにする。オンのものをもう一度押すとオフ(帯は残る)。
+  // 出力先が未選択なら、レイヤの一覧を開く(v1.48)
   function toggleMode(m) {
     refreshLanguage();
-    // 初めて使うときは、先に入力方法を決めてもらう
-    if (!inputModeSet && mode !== m) {
-      pendingStart = m;
-      commonDialog.firstRun = true;
-      commonDialog.open();
-      return;
-    }
     // 編集モードでは使えない(#16)。ボタンはグレーで、押してもオンにしない
     if (mode !== m && qfEditMode) {
       toast(tl("編集モードでは使用できません", "Not available in edit mode"));
@@ -979,7 +1091,7 @@ Item {
         mode = "";
         syncPalette();
         toast(tl("範囲選択の対象レイヤを選んでください", "Choose a target layer for Select"));
-        openSettings("select", true);
+        if (cfg.select.target === "layer") openSettings("select"); else openLayerList();
         return;
       }
       mode = "select";
@@ -987,7 +1099,6 @@ Item {
       if (!sl.isMarkupTarget && !isLayerVisible(sl)) toast(tl("注意: 対象レイヤ「" + sl.name + "」は非表示です", "Note: target layer \"" + sl.name + "\" is hidden"));
       log("Select on, target=" + sl.name + " (" + (cfg.select.target === "output" ? "output: " + modeName(lastDrawMode) : "chosen layer") + ")");
       toast(tl("範囲選択 オン → ", "Select on → ") + sl.name);
-      autoCollapse();
       return;
     }
     var c = cfg[m];
@@ -1000,8 +1111,8 @@ Item {
       mode = "";
       syncPalette();
       toast(markup ? tl("マークアップのコレクションが見つかりません", "Markup collection not found")
-                   : tl(modeLabel(m) + "の出力先レイヤを選んでください", "Choose an output layer for " + modeLabel(m)));
-      openSettings(m, true);
+                   : tl("出力先のレイヤを選んでください", "Choose an output layer"));
+      openLayerList();
       return;
     }
     if (markup) c.field = "";   // マークアップは種別の代わりに色を選ぶ(reloadTypes)
@@ -1009,7 +1120,6 @@ Item {
     mode = m;
     lastDrawMode = m;
     syncPalette();
-    autoCollapse();
     if (markup) {
       log(modeName(m) + " on, output=markup");
       toast(modeLabel(m) + tl(" オン → マークアップ", " on → Markups") + (mc ? " / " + mc.name : ""));
@@ -1042,7 +1152,7 @@ Item {
   // v1.25: 同じプラグインのツールバーに並ぶ、ほかのプラグインのボタン(Vertex Tuner など)も対象にする。
   // 範囲選択のあとに Vertex Tuner のボタンをペンで押せなかった(ツールがオンのままで、描画用の層が受けていた)。
   function buttonAt(pos) {
-    var btns = [menuButton, pointButton, lineButton, polygonButton, selectButton, confirmButton, undoButton, discardButton];
+    var btns = [menuButton, confirmButton, undoButton, discardButton, drawButton, selectButton, layerButton, settingsButton];
     try {
       var kids = menuButton.parent ? menuButton.parent.children : [];
       for (var k = 0; k < kids.length; k++) {
@@ -1052,7 +1162,7 @@ Item {
     } catch (e) { log("Getting toolbar buttons failed: " + e); }
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
-      if (!b || !b.visible || b.width <= 0) continue;
+      if (!b || !b.visible || !b.enabled || b.width <= 0) continue;
       var q = b.mapToItem(overlay, 0, 0);
       if (pos.x >= q.x && pos.x <= q.x + b.width && pos.y >= q.y && pos.y <= q.y + b.height) return b;
     }
@@ -1067,6 +1177,15 @@ Item {
     var q = pos;
     try { q = palette.mapFromItem(overlay, pos.x, pos.y); } catch (e) { q = { x: pos.x - palette.x, y: pos.y - palette.y }; }
     return q.x >= 0 && q.x <= palette.width && q.y >= 0 && q.y <= palette.height;
+  }
+
+  // レイヤ名の帯の上か(v1.48)。ボタンの間を押しても、下の地図には描かない
+  function onBar(pos) {
+    if (!bar.visible) return false;
+    try {
+      var q = bar.mapFromItem(overlay, pos.x, pos.y);
+      return q.x >= 0 && q.x <= bar.width && q.y >= 0 && q.y <= bar.height;
+    } catch (e) { return false; }
   }
 
   // QField の地物の一覧のパネル(objectName featureForm)の上か(v1.47、#33)。
@@ -1130,6 +1249,7 @@ Item {
     if (editing !== qfEditMode)
       log("QField mode: " + st + (editing ? " -> tool buttons grayed out" : " -> tool buttons restored"));
     qfEditMode = editing;
+    if (editing) layerPopup.close();
     if (editing && mode !== "") {
       log(modeName(mode) + " off (edit mode)");
       if (vertexCount > 0) {
@@ -1198,7 +1318,7 @@ Item {
     if (onPalette(pos)) return;
     watchFeatureList();
     if (cfg.point.field !== "" && (selectedIndex < 0 || selectedIndex >= typeItems.length)) {
-      toast(tl("種別が読めていません(長押しで設定)", "Types not loaded (long-press for settings)"));
+      toast(tl("種別が読めていません(帯の右端の設定を確認)", "Types not loaded (check the layer settings)"));
       return;
     }
     var pt = screenToMap(pos);
@@ -1265,7 +1385,7 @@ Item {
   function saveShape(verts) {
     var isPoly = mode === "polygon";
     if (cfg[mode].field !== "" && (selectedIndex < 0 || selectedIndex >= typeItems.length)) {
-      toast(tl("種別が読めていません(長押しで設定)", "Types not loaded (long-press for settings)"));
+      toast(tl("種別が読めていません(帯の右端の設定を確認)", "Types not loaded (check the layer settings)"));
       return false;
     }
     if (isPoly) {
@@ -1611,6 +1731,7 @@ Item {
         if (moved >= 20) { plugin.log("Finger moved, not placing"); return; }
         var at = overlay.validPos(pp) ? pp : (overlay.validPos(p) ? p : null);
         if (!at) return;
+        if (plugin.onBar(at)) return;
         if (plugin.onQfPanel(at)) { plugin.log("Tap on a QField panel, not placing"); return; }
         if (plugin.vertexMode) plugin.addVertexTap(at);
         else plugin.stampAt(at);
@@ -1712,6 +1833,7 @@ Item {
             plugin.log("Button pressed with the pen");
             return;
           }
+          if (plugin.onBar(p)) { overlay.panelGesture = true; return; }
           if (plugin.onQfPanel(p)) {
             overlay.panelGesture = true;
             plugin.log("Started on a QField panel (" + plugin.safe(function() { return iface.findItemByObjectName("featureForm").state; }) + "), not drawing");
@@ -1842,9 +1964,12 @@ Item {
     visible: plugin.showPalette
     // iPhone 横向きでノッチと重ならないよう、QField の安全領域の左の余白(mainWindow.sceneLeftMargin)だけ右へずらす(v1.28)
     x: 8 + plugin.leftSafeMargin
-    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    // 上は QField のメニューボタンの下から、下は帯の上まで(v1.48)。収まる中では画面の中央に置く
+    property real areaTop: plugin.topSafeMargin + 62
+    property real areaBottom: bar.visible ? bar.y - 8 : (parent ? parent.height - 80 : 600)
+    y: Math.max(areaTop, Math.min((parent ? parent.height : 600) / 2 - height / 2, areaBottom - height))
     width: plugin.iconOnly ? 52 : (plugin.iconAndText ? 128 : 100)
-    height: Math.min(paletteColumn.implicitHeight + 12, parent ? parent.height - 160 : 600)
+    height: Math.max(0, Math.min(paletteColumn.implicitHeight + 12, areaBottom - areaTop))
     radius: 8
     color: "#cc222222"
 
@@ -1904,7 +2029,7 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: "white"
-          text: plugin.tl("種別が読めません。長押しで設定を確認", "Types not loaded. Long-press to check settings")
+          text: plugin.tl("種別が読めません。帯の右端の設定を確認", "Types not loaded. Check the layer settings")
         }
 
         Repeater {
@@ -1966,29 +2091,21 @@ Item {
     }
   }
 
-  // ---- 折りたたみボタン: タップでツールのボタンを開閉、長押しで共通の設定 ----
-  // 閉じている間も、オンのツールが分かるようにそのツールの絵にして色を付ける
+  // ---- ツールバーのボタン(1つだけ、v1.48): タップでオン・オフ、長押しで共通の設定 ----
+  // 絵はペンで固定。オンの間は色を付ける
   QfToolButton {
     id: menuButton
-    // 頂点を置いて描いている間は隠す(#19: 確定・1つ戻る・破棄だけにする)
-    visible: !plugin.drawingVertices
-    // 下側中央に三角の印(三角のみ)。開いているときは「▲」、閉じているときは「▼」。
-    // 閉じていてツールがオンなら、そのツールの絵に「▼」
-    // 初回の設定が済むまでは、ツールのボタンが無いので閉じた絵(▼)にする
-    iconSource: Qt.resolvedUrl(plugin.expanded && plugin.inputModeSet ? "icon-menu-open.svg"
-                               : (plugin.mode === "" ? "icon-menu-closed.svg" : "icon-menu-" + plugin.mode + ".svg"))
-    iconColor: plugin.mode !== "" && !plugin.expanded ? Theme.mainColor : "white"
-    bgcolor: plugin.mode !== "" && !plugin.expanded ? "#ffffff" : (plugin.expanded ? "#555555" : Theme.darkGray)
+    iconSource: Qt.resolvedUrl("icon-pen.svg")
+    iconColor: plugin.qfEditMode ? "#808080" : "white"
+    bgcolor: plugin.barOn && !plugin.qfEditMode ? Theme.mainColor : Theme.darkGray
     round: true
     // ほかのプラグインがツールバーの子から探して呼ぶ(v1.26、Vertex Tuner がパネルを開いたとき)
     function penSketchToolOff(caller) { return plugin.penSketchToolOff(caller); }
-    // 初回の設定が済んでいないときは、タップでも長押しでも初回の設定画面を出す
-    onClicked: { plugin.refreshLanguage(); if (!plugin.inputModeSet) plugin.openFirstRun(); else plugin.menuTapped(); }
+    onClicked: plugin.powerTap()
     onPressAndHold: { plugin.refreshLanguage(); if (!plugin.inputModeSet) plugin.openFirstRun(); else commonDialog.open(); }
     // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
     TapHandler {
       acceptedDevices: PointerDevice.Stylus
-      // 押した時点で独占して、下の地図の描画(penHandler)に横取りされないようにする
       gesturePolicy: TapHandler.WithinBounds
       grabPermissions: PointerHandler.CanTakeOverFromAnything
       onTapped: parent.clicked()
@@ -1996,183 +2113,349 @@ Item {
     }
   }
 
-  // ---- ツールバーボタン: タップでモード切り替え、長押しで設定 ----
-  QfToolButton {
-    id: pointButton
-    // 初回の設定(ペンを使用するか)が済むまでは、ツールのボタンを出さない
-    visible: plugin.expanded && plugin.inputModeSet && !plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-point.svg")
-    iconColor: plugin.qfEditMode ? "#808080" : (plugin.mode === "point" ? Theme.mainColor : "white")
-    bgcolor: plugin.mode === "point" ? "#ffffff" : Theme.darkGray
-    round: true
-    onClicked: plugin.toggleMode("point")
-    onPressAndHold: plugin.openSettings("point")
-    // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
-    TapHandler {
-      acceptedDevices: PointerDevice.Stylus
-      // 押した時点で独占して、下の地図の描画(penHandler)に横取りされないようにする
-      gesturePolicy: TapHandler.WithinBounds
-      grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
-      onLongPressed: parent.pressAndHold()
-    }
+  // ---- 帯の位置を決めるための QField の部品 ----
+  property var qfForm: null       // 地物の一覧(featureForm)
+  property var qfLocation: null   // 現在地ボタン(locationToolbar)
+  function findQfItems() {
+    try { if (!qfForm) qfForm = iface.findItemByObjectName("featureForm"); } catch (e) {}
+    try { if (!qfLocation) qfLocation = iface.findItemByObjectName("locationToolbar"); } catch (e1) {}
+    if (!qfForm || !qfLocation) log("Band: featureForm=" + (qfForm ? "found" : "none") + " locationToolbar=" + (qfLocation ? "found" : "none"));
   }
 
-  QfToolButton {
-    id: lineButton
-    // 初回の設定(ペンを使用するか)が済むまでは、ツールのボタンを出さない
-    visible: plugin.expanded && plugin.inputModeSet && !plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-line.svg")
-    iconColor: plugin.qfEditMode ? "#808080" : (plugin.mode === "line" ? Theme.mainColor : "white")
-    bgcolor: plugin.mode === "line" ? "#ffffff" : Theme.darkGray
-    round: true
-    onClicked: plugin.toggleMode("line")
-    onPressAndHold: plugin.openSettings("line")
-    // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
-    TapHandler {
-      acceptedDevices: PointerDevice.Stylus
-      // 押した時点で独占して、下の地図の描画(penHandler)に横取りされないようにする
-      gesturePolicy: TapHandler.WithinBounds
-      grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
-      onLongPressed: parent.pressAndHold()
-    }
-  }
+  // ---- レイヤ名の帯(#34、v1.48) ----
+  // 種別の一覧と同じく地図の入れ物の子にする。QField のボタンと縮尺は動かせないので、
+  // 縮尺の上、現在地ボタンの左に置く。地物の一覧が出ている間は、横持ちなら残りの幅に縮め、縦持ちなら一覧の上に移す
+  Rectangle {
+    id: bar
+    parent: plugin.mapContainer
+    z: 1002
+    readonly property real pw: parent ? parent.width : 400
+    readonly property real ph: parent ? parent.height : 600
+    readonly property bool formShown: !!(plugin.qfForm && plugin.qfForm.visible && plugin.qfForm.state !== "Hidden" && plugin.qfForm.width > 0 && plugin.qfForm.height > 0)
+    readonly property bool formSide: formShown && pw > ph       // 右に出ている
+    readonly property bool formBelow: formShown && !formSide    // 下に出ている
+    // QField の画面下の情報(測位など)の上端。現在地ボタンと縮尺の入れ物の高さがそれに合わせて変わる
+    readonly property real mapBottom: plugin.qfLocation && plugin.qfLocation.parent ? plugin.qfLocation.parent.height : ph - plugin.bottomSafeMargin
+    readonly property real rightLimit: formSide ? pw - plugin.qfForm.width - 6
+                                      : pw - plugin.rightSafeMargin - (formBelow ? 8 : 60)
+    x: 8 + plugin.leftSafeMargin
+    y: (formBelow ? Math.min(ph - plugin.qfForm.height - 6, mapBottom - 46) : mapBottom - 46) - height
+    width: Math.max(0, Math.min(rightLimit - x, 560))
+    height: 52
+    // 地物の一覧が画面いっぱいのときは出さない
+    visible: plugin.barOn && !plugin.qfEditMode && width >= 200 && y > plugin.topSafeMargin + 60
+    radius: 10
+    color: "#ee222222"
+    border.color: "#50565c"
+    border.width: 1
 
-  QfToolButton {
-    id: polygonButton
-    // 初回の設定(ペンを使用するか)が済むまでは、ツールのボタンを出さない
-    visible: plugin.expanded && plugin.inputModeSet && !plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-polygon.svg")
-    iconColor: plugin.qfEditMode ? "#808080" : (plugin.mode === "polygon" ? Theme.mainColor : "white")
-    bgcolor: plugin.mode === "polygon" ? "#ffffff" : Theme.darkGray
-    round: true
-    onClicked: plugin.toggleMode("polygon")
-    onPressAndHold: plugin.openSettings("polygon")
-    // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
-    TapHandler {
-      acceptedDevices: PointerDevice.Stylus
-      // 押した時点で独占して、下の地図の描画(penHandler)に横取りされないようにする
-      gesturePolicy: TapHandler.WithinBounds
-      grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
-      onLongPressed: parent.pressAndHold()
+    function describe() {
+      return Math.round(x) + "," + Math.round(y) + " " + Math.round(width) + "x" + Math.round(height) + " in " + Math.round(pw) + "x" + Math.round(ph) +
+             " visible=" + visible + " list=" + (formSide ? "side w=" + Math.round(plugin.qfForm.width) : formBelow ? "below h=" + Math.round(plugin.qfForm.height) : "none") +
+             " mapBottom=" + Math.round(mapBottom);
     }
-  }
+    onXChanged: barLogTimer.restart()
+    onYChanged: barLogTimer.restart()
+    onWidthChanged: barLogTimer.restart()
+    onVisibleChanged: barLogTimer.restart()
+    Timer { id: barLogTimer; interval: 400; onTriggered: if (plugin.barOn) plugin.log("Band: " + bar.describe()) }
 
-  QfToolButton {
-    id: selectButton
-    // 初回の設定(ペンを使用するか)が済むまでは、ツールのボタンを出さない
-    visible: plugin.expanded && plugin.inputModeSet && !plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-select.svg")
-    iconColor: plugin.qfEditMode ? "#808080" : (plugin.mode === "select" ? Theme.mainColor : "white")
-    bgcolor: plugin.mode === "select" ? "#ffffff" : Theme.darkGray
-    round: true
-    onClicked: plugin.toggleMode("select")
-    onPressAndHold: plugin.openSettings("select")
-    // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
-    TapHandler {
-      acceptedDevices: PointerDevice.Stylus
-      // 押した時点で独占して、下の地図の描画(penHandler)に横取りされないようにする
-      gesturePolicy: TapHandler.WithinBounds
-      grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
-      onLongPressed: parent.pressAndHold()
-    }
-  }
-
-  // ---- 頂点を置いて描いている間のボタン(#19)。頂点が1つでもあれば出す ----
-  QfToolButton {
-    id: confirmButton
-    visible: plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-confirm.svg")
-    // 頂点が足りないあいだはグレー
-    iconColor: plugin.vertexCount >= plugin.vertexMin ? "white" : "#808080"
-    bgcolor: plugin.vertexCount >= plugin.vertexMin ? Theme.mainColor : Theme.darkGray
-    round: true
-    onClicked: plugin.commitVertices()
-    // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする
+    // ボタンの間を押したとき、下の地図に渡さない
+    MouseArea { anchors.fill: parent }
     TapHandler {
       acceptedDevices: PointerDevice.Stylus
       gesturePolicy: TapHandler.WithinBounds
       grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
+    }
+
+    RowLayout {
+      anchors.fill: parent
+      anchors.leftMargin: 2
+      anchors.rightMargin: 2
+      spacing: 2
+
+      // 頂点を置いて描いている間は 確定・1つ戻る・破棄 に替える(#19)
+      QfToolButton {
+        id: confirmButton
+        visible: plugin.drawingVertices
+        iconSource: Qt.resolvedUrl("icon-confirm.svg")
+        // 頂点が足りないあいだはグレー
+        iconColor: plugin.vertexCount >= plugin.vertexMin ? "white" : "#808080"
+        bgcolor: plugin.vertexCount >= plugin.vertexMin ? Theme.mainColor : "#444444"
+        round: true
+        onClicked: plugin.commitVertices()
+        // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+        }
+      }
+      QfToolButton {
+        id: undoButton
+        visible: plugin.drawingVertices
+        iconSource: Qt.resolvedUrl("icon-undo.svg")
+        iconColor: "white"
+        bgcolor: "#444444"
+        round: true
+        onClicked: plugin.undoVertex()
+        // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+        }
+      }
+      QfToolButton {
+        id: discardButton
+        visible: plugin.drawingVertices
+        iconSource: Qt.resolvedUrl("icon-discard.svg")
+        iconColor: "white"
+        bgcolor: "#444444"
+        round: true
+        onClicked: plugin.discardVertices()
+        // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+        }
+      }
+
+      // 描く。絵は今のレイヤの形
+      QfToolButton {
+        id: drawButton
+        visible: !plugin.drawingVertices
+        iconSource: Qt.resolvedUrl("icon-" + plugin.lastDrawMode + ".svg")
+        iconColor: "white"
+        bgcolor: plugin.mode !== "" && plugin.mode !== "select" ? Theme.mainColor : "#444444"
+        round: true
+        onClicked: plugin.toggleMode(plugin.lastDrawMode)
+        // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+        }
+      }
+      // 範囲選択。長押しで対象レイヤの設定
+      QfToolButton {
+        id: selectButton
+        visible: !plugin.drawingVertices
+        iconSource: Qt.resolvedUrl("icon-select.svg")
+        iconColor: "white"
+        bgcolor: plugin.mode === "select" ? Theme.mainColor : "#444444"
+        round: true
+        onClicked: plugin.toggleMode("select")
+        onPressAndHold: plugin.openSettings("select")
+        // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+          onLongPressed: parent.pressAndHold()
+        }
+      }
+
+      // 今のレイヤ名。タップで一覧を開く。描いている途中は変えられない
+      Button {
+        id: layerButton
+        enabled: !plugin.drawingVertices
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
+        padding: 0
+        leftPadding: 8
+        rightPadding: 8
+        focusPolicy: Qt.NoFocus
+        background: Rectangle { radius: 8; color: layerButton.down ? "#555555" : "transparent" }
+        contentItem: RowLayout {
+          spacing: 8
+          Image {
+            source: Qt.resolvedUrl("icon-" + plugin.barKind + ".svg")
+            Layout.preferredWidth: 20
+            Layout.preferredHeight: 20
+            visible: plugin.barName !== ""
+          }
+          Text {
+            Layout.fillWidth: true
+            text: plugin.barLabel
+            color: "white"
+            font.pixelSize: 16
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+          }
+          Text { visible: !plugin.drawingVertices; text: "\u25BC"; color: "white"; font.pixelSize: 12 }
+        }
+        onClicked: plugin.openLayerList()
+        // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+        }
+      }
+
+      // レイヤの設定
+      QfToolButton {
+        id: settingsButton
+        visible: !plugin.drawingVertices
+        iconSource: Qt.resolvedUrl("icon-settings.svg")
+        iconColor: "white"
+        bgcolor: "transparent"
+        round: true
+        onClicked: plugin.openSettings("layer")
+        // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: parent.clicked()
+        }
+      }
     }
   }
 
-  QfToolButton {
-    id: undoButton
-    visible: plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-undo.svg")
-    iconColor: "white"
-    bgcolor: Theme.darkGray
-    round: true
-    onClicked: plugin.undoVertex()
-    // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする
-    TapHandler {
-      acceptedDevices: PointerDevice.Stylus
-      gesturePolicy: TapHandler.WithinBounds
-      grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
+  // ---- レイヤの一覧(帯の幅で上に開く、v1.48) ----
+  // modal にして、開いている間は後ろの地図を操作できないようにする。外を押すと閉じる
+  Popup {
+    id: layerPopup
+    parent: plugin.mainWindow.contentItem
+    modal: true
+    dim: false
+    padding: 6
+    property var entries: []
+    property real maxHeight: 300
+    function place() {
+      var q = bar.mapToItem(parent, 0, 0);
+      x = q.x;
+      width = bar.width;
+      maxHeight = Math.max(120, q.y - plugin.topSafeMargin - 12);
+      y = Qt.binding(function() { return q.y - 4 - layerPopup.height; });
+    }
+    onAboutToShow: place()
+    height: Math.min(layerView.contentHeight + 12, maxHeight)
+    background: Rectangle { radius: 10; color: "#f0222222"; border.color: "#50565c" }
+    contentItem: Item {
+      ListView {
+        id: layerView
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: layerPopup.entries.length
+        footer: Label {
+          width: ListView.view ? ListView.view.width : 0
+          padding: 6
+          wrapMode: Text.WordWrap
+          color: "#bbbbbb"
+          font.pixelSize: 12
+          text: plugin.tl("ここに無いレイヤは、帯の右端の設定で「隠す」を変えると出ます。", "To list another layer, change \"Hide\" in the layer settings (right end of the band).")
+        }
+        delegate: Column {
+          id: row
+          width: ListView.view.width
+          property var entry: layerPopup.entries[index] || ({ kind: "point", name: "", label: "", markup: false })
+          property bool current: entry.name === plugin.barName && entry.kind === plugin.barKind
+          // 見出し(マークアップ / 地図レイヤ)
+          Rectangle {
+            width: parent.width
+            height: 28
+            color: "#444444"
+            visible: index === 0 || layerPopup.entries[index - 1].markup !== row.entry.markup
+            Text {
+              anchors.centerIn: parent
+              text: row.entry.markup ? plugin.tl("マークアップ", "Markups") : plugin.tl("地図レイヤ", "Map layers")
+              color: "#dddddd"
+              font.pixelSize: 13
+              font.bold: true
+            }
+          }
+          ItemDelegate {
+            id: rowButton
+            width: parent.width
+            height: 44
+            topInset: 0; bottomInset: 0
+            background: Rectangle { radius: 6; color: rowButton.down ? "#666666" : row.current ? "#555555" : "transparent" }
+            contentItem: RowLayout {
+              spacing: 10
+              Image {
+                source: Qt.resolvedUrl("icon-" + row.entry.kind + ".svg")
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+              }
+              Text {
+                Layout.fillWidth: true
+                text: row.entry.label
+                color: "white"
+                font.pixelSize: 16
+                font.bold: row.current
+                elide: Text.ElideRight
+              }
+            }
+            onClicked: plugin.pickLayer(row.entry)
+          }
+        }
+      }
     }
   }
-
-  QfToolButton {
-    id: discardButton
-    visible: plugin.drawingVertices
-    iconSource: Qt.resolvedUrl("icon-discard.svg")
-    iconColor: "white"
-    bgcolor: Theme.darkGray
-    round: true
-    onClicked: plugin.discardVertices()
-    // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする
-    TapHandler {
-      acceptedDevices: PointerDevice.Stylus
-      gesturePolicy: TapHandler.WithinBounds
-      grabPermissions: PointerHandler.CanTakeOverFromAnything
-      onTapped: parent.clicked()
-    }
+  // 画面の向きや地物の一覧が変わって帯が動いたら、レイヤの一覧は閉じる
+  Connections {
+    target: bar
+    function onYChanged() { layerPopup.close(); }
+    function onWidthChanged() { layerPopup.close(); }
   }
 
-  // autoStart: 出力先が未選択でツールを押したときに開いた場合 true。OK でそのツールをオンにする
-  function openSettings(m, autoStart) {
+  // m: "layer"(レイヤの設定) / "select"(範囲選択の対象)
+  function openSettings(m) {
     refreshLanguage();
     ensureLoaded();
     settingsDialog.editMode = m;
-    settingsDialog.autoStart = !!autoStart;
     settingsDialog.open();
   }
 
-  // ---- 設定ダイアログ(形ごと) ----
+  // ---- 設定ダイアログ(レイヤ / 範囲選択) ----
   Dialog {
     id: settingsDialog
     parent: plugin.mainWindow.contentItem
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: plugin.tl(plugin.modeLabel(editMode) + "の設定", plugin.modeLabel(editMode) + " settings")
+    title: editMode === "select" ? plugin.tl("範囲選択の設定", "Select settings") : plugin.tl("レイヤの設定", "Layer settings")
     standardButtons: Dialog.Ok | Dialog.Cancel
 
-    property string editMode: "point"
-    property bool autoStart: false
-    property var layerNames: []
+    property string editMode: "layer"
+    property var entries: []
+    property var entry: layerCombo.currentIndex >= 0 && layerCombo.currentIndex < entries.length ? entries[layerCombo.currentIndex] : null
     property var fieldList: []
 
-    // 選んだレイヤで、値マップのあるフィールドの一覧を作る(先頭は「種別なし」)。
-    function refreshFields(layerIndex, preferField) {
-      var layer = layerIndex > 0 ? plugin.layerByName(layerNames[layerIndex - 1]) : null;
+    // 選んだレイヤの、種別の選択肢(隠す・種別なし・値マップのあるフィールド)と描き方を今の設定に合わせる
+    function refreshLayer(i) {
+      var e = i >= 0 && i < entries.length ? entries[i] : null;
+      fieldList = [];
+      if (!e) return;
+      if (e.kind !== "point") drawCombo.currentIndex = plugin.cfg[e.kind].draw === "vertex" ? 1 : 0;
+      if (e.markup) return;
+      var layer = plugin.layerByName(e.name);
       var maps = plugin.scanValueMaps(layer);
       var list = [];
       for (var f in maps) list.push(f);
-      var order = layer ? plugin.fieldNames(layer) : [];
+      var order = plugin.fieldNames(layer);
       list.sort(function(a, b) { return order.indexOf(a) - order.indexOf(b); });
       fieldList = list;
-      fieldCombo.model = [plugin.tl("(種別なし)", "(No type)")].concat(list);
-      var i = list.indexOf(preferField);
-      if (i < 0 && preferField) {
-        for (var j = 0; j < list.length; j++) if (list[j].toUpperCase() === String(preferField).toUpperCase()) { i = j; break; }
-      }
-      fieldCombo.currentIndex = i >= 0 ? i + 1 : 0;
+      fieldCombo.model = [plugin.tl("隠す(一覧に出さない)", "Hide (not in the list)"), plugin.tl("(種別なし)", "(No type)")].concat(list);
+      var st = plugin.layerSetting(e.name);
+      var k = st.indexOf("field:") === 0 ? list.indexOf(st.substring(6)) : -1;
+      // 覚えたフィールドが無くなっていたら「種別なし」にする
+      fieldCombo.currentIndex = st === "hide" ? 0 : k >= 0 ? k + 2 : 1;
     }
 
     property var allLayerNames: []
@@ -2182,21 +2465,19 @@ Item {
         var sc = plugin.cfg.select;
         targetCombo.currentIndex = sc.target === "layer" ? 1 : 0;
         allLayerNames = plugin.vectorLayerNames();
-        selLayerCombo.model = [plugin.tl("(選んでください)", "(Choose)")].concat(plugin.layerLabels(allLayerNames));
+        selLayerCombo.model = [plugin.tl("(選んでください)", "(Choose)")].concat(allLayerNames.map(function(n) { return plugin.entryLabel("", n); }));
         var si = allLayerNames.indexOf(sc.layer);
         selLayerCombo.currentIndex = si >= 0 ? si + 1 : 0;
         return;
       }
-      var c = plugin.cfg[editMode];
-      layerNames = plugin.layerNamesFor(editMode);
-      layerCombo.model = [plugin.tl("(選んでください)", "(Choose)")].concat(plugin.layerLabels(layerNames));
-      var li = layerNames.indexOf(c.layer);
-      layerCombo.currentIndex = li >= 0 ? li + 1 : 0;
-      refreshFields(layerCombo.currentIndex, c.field);
-      drawCombo.currentIndex = c.draw === "vertex" ? 1 : 0;
+      // 今のレイヤを選んだ状態で開く
+      entries = plugin.layerEntries(true);
+      layerCombo.model = entries.map(function(e) { return e.markup ? plugin.tl("マークアップ: ", "Markups: ") + e.label : e.label; });
+      var li = 0;
+      for (var i = 0; i < entries.length; i++) if (entries[i].name === plugin.barName && entries[i].kind === plugin.barKind) { li = i; break; }
+      layerCombo.currentIndex = entries.length > 0 ? li : -1;
+      refreshLayer(layerCombo.currentIndex);
     }
-
-    onRejected: autoStart = false
 
     onAccepted: {
       if (editMode === "select") {
@@ -2205,26 +2486,35 @@ Item {
         sc.layer = selLayerCombo.currentIndex > 0 ? allLayerNames[selLayerCombo.currentIndex - 1] : "";
         plugin.log("Settings changed (select): target=" + (sc.target === "output" ? "output (" + plugin.modeName(plugin.lastDrawMode) + ")" : (sc.layer || "not selected")));
         plugin.saveCfg("select");
-        // OK でそのツールをオンにする(すでにオンなら何もしない)
+        // OK で範囲選択をオンにする(すでにオンなら何もしない)
         if (plugin.selectLayer() && plugin.mode !== "select") Qt.callLater(function() { plugin.toggleMode("select"); });
-        autoStart = false;
+        plugin.syncPalette();
         return;
       }
-      var c = plugin.cfg[editMode];
-      c.layer = layerCombo.currentIndex > 0 ? layerNames[layerCombo.currentIndex - 1] : "";
-      c.field = fieldCombo.currentIndex > 0 ? fieldList[fieldCombo.currentIndex - 1] : "";
-      if (editMode !== "point") c.draw = drawCombo.currentIndex === 1 ? "vertex" : "free";
-      plugin.log("Settings changed (" + plugin.modeName(editMode) + "): output=" + (c.layer || "not selected") +
-                 " type=" + (c.field || "(no type)") + (editMode !== "point" ? " draw=" + c.draw : ""));
-      plugin.reloadTypes(editMode);
-      plugin.saveCfg(editMode);
-      plugin.syncPalette();   // 描き方の切り替えを反映する
-      // 出力先を外したモードが動いていたら止める
-      if (c.layer === "" && plugin.mode === editMode) { plugin.mode = ""; plugin.syncPalette(); }
-      // OK でそのツールをオンにする(すでにオンなら種別の一覧だけ更新済み)
-      var em = editMode;
-      if (c.layer !== "" && plugin.mode !== em) Qt.callLater(function() { plugin.toggleMode(em); });
-      autoStart = false;
+      var e = entry;
+      if (!e) return;
+      if (e.kind !== "point") plugin.cfg[e.kind].draw = drawCombo.currentIndex === 1 ? "vertex" : "free";
+      if (!e.markup) {
+        var fi = fieldCombo.currentIndex;
+        plugin.saveLayerSetting(e.name, fi === 0 ? "hide" : fi >= 2 ? "field:" + fieldList[fi - 2] : "none");
+        if (fi === 0) {
+          // 「隠す」のレイヤは出力先にしない。今の出力先なら外して止める
+          var c = plugin.cfg[e.kind];
+          if (c.layer === e.name) {
+            c.layer = "";
+            c.field = "";
+            if (plugin.mode === e.kind) { plugin.mode = ""; plugin.clearVertices(); }
+          }
+          plugin.saveCfg(e.kind);
+          plugin.syncPalette();
+          plugin.toast(plugin.tl("レイヤの一覧に出しません: ", "Hidden from the layer list: ") + e.name);
+          return;
+        }
+      }
+      // OK でそのレイヤを出力先にして、描けるようにする
+      plugin.chooseLayer(e.kind, e.name);
+      plugin.mode = "";
+      Qt.callLater(function() { plugin.toggleMode(e.kind); });
     }
 
     ColumnLayout {
@@ -2246,31 +2536,34 @@ Item {
         Layout.fillWidth: true
       }
 
-      // ポイント/ラインの設定
-      Label { visible: settingsDialog.editMode !== "select"; text: plugin.tl("出力先レイヤ(必須)", "Output layer (required)") }
+      // レイヤの設定
+      Label { visible: settingsDialog.editMode === "layer"; text: plugin.tl("レイヤ", "Layer") }
       ComboBox {
         id: layerCombo
-        visible: settingsDialog.editMode !== "select"
+        visible: settingsDialog.editMode === "layer"
         Layout.fillWidth: true
-        // レイヤを選び直したら、値マップのある TYPE フィールドがあれば自動でセットする
-        onActivated: settingsDialog.refreshFields(currentIndex, "TYPE")
+        onActivated: settingsDialog.refreshLayer(currentIndex)
       }
       Label {
-        visible: settingsDialog.editMode !== "select" && settingsDialog.layerNames.length === 0
+        visible: settingsDialog.editMode === "layer" && settingsDialog.entries.length === 0
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         color: "red"
-        text: plugin.tl(plugin.modeLabel(settingsDialog.editMode) + "レイヤがありません。", "No " + plugin.modeLabel(settingsDialog.editMode).toLowerCase() + " layer in this project.")
+        text: plugin.tl("描けるレイヤがありません。", "No layer to draw on in this project.")
       }
 
-      Label { visible: settingsDialog.editMode !== "select"; text: plugin.tl("種別フィールド(値マップ)", "Type field (Value Map)") }
-      ComboBox { id: fieldCombo; visible: settingsDialog.editMode !== "select"; Layout.fillWidth: true }
+      Label { visible: fieldCombo.visible; text: plugin.tl("種別フィールド(値マップ)", "Type field (Value Map)") }
+      ComboBox {
+        id: fieldCombo
+        visible: settingsDialog.editMode === "layer" && !!settingsDialog.entry && !settingsDialog.entry.markup
+        Layout.fillWidth: true
+      }
 
-      // 描き方(ライン/ポリゴン、#19)
-      Label { visible: settingsDialog.editMode === "line" || settingsDialog.editMode === "polygon"; text: plugin.tl("描き方", "Drawing") }
+      // 描き方(ライン/ポリゴン、#19)。形ごとに覚える
+      Label { visible: drawCombo.visible; text: plugin.tl("描き方", "Drawing") }
       ComboBox {
         id: drawCombo
-        visible: settingsDialog.editMode === "line" || settingsDialog.editMode === "polygon"
+        visible: settingsDialog.editMode === "layer" && !!settingsDialog.entry && settingsDialog.entry.kind !== "point"
         Layout.fillWidth: true
         model: [plugin.tl("フリーハンド", "Freehand"), plugin.tl("頂点を置く", "Place vertices")]
       }
@@ -2278,14 +2571,14 @@ Item {
     }
   }
 
-  // ---- 共通の設定ダイアログ(折りたたみボタンの長押し) ----
+  // ---- 共通の設定ダイアログ(ツールバーのボタンの長押し) ----
   Dialog {
     id: commonDialog
     parent: plugin.mainWindow.contentItem
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.47)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.48)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2312,17 +2605,11 @@ Item {
       plugin.inputModeSet = true;
       plugin.storeSetGlobal("usePen", penCheck.checked ? "true" : "false");
       plugin.log("Common settings changed: input=" + plugin.inputModeName(v) + " -> finger drawing=" + (plugin.fingerAllowed ? "yes" : "no"));
-      // 初回の設定が済んだら、ツールのボタンを開いて見せる
-      if (firstRun && !plugin.expanded) plugin.setExpanded(true);
+      // 初回の設定が済んだら、そのままオンにする
+      if (firstRun) Qt.callLater(function() { plugin.powerOn(); });
       firstRun = false;
-      // 初回の設定画面の後は、押したツールをそのままオンにする
-      if (plugin.pendingStart !== "") {
-        var m = plugin.pendingStart;
-        plugin.pendingStart = "";
-        Qt.callLater(function() { plugin.toggleMode(m); });
-      }
     }
-    onRejected: { firstRun = false; plugin.pendingStart = ""; }
+    onRejected: firstRun = false
 
     // 初回の設定画面と共通の設定は同じ画面。設定項目は firstRun で出し分けない
     // (今後足す項目も、そのまま初回にも出る)。初回だけ違うのは、題名・案内文・リセットボタン
@@ -2334,8 +2621,8 @@ Item {
         visible: commonDialog.firstRun
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        text: plugin.tl("はじめに、設定を確認してください。あとから折りたたみボタンの長押しで変えられます。",
-                       "First, check the settings. You can change them later by long-pressing the menu button.")
+        text: plugin.tl("はじめに、設定を確認してください。あとからペンのボタンの長押しで変えられます。",
+                       "First, check the settings. You can change them later by long-pressing the pen button.")
       }
       // 入力方法(#14)。オフ(初期値)は指でも描ける。オンはペンだけで描き、指は地図の操作
       CheckBox {
@@ -2379,6 +2666,7 @@ Item {
           plugin.inputMode = "finger";
           plugin.storeSetGlobal("usePen", "");
           plugin.log("Input method reset");
+          if (plugin.barOn) plugin.powerOff("input method reset");
           commonDialog.reject();
         }
       }
@@ -2436,15 +2724,8 @@ Item {
 
   Component.onCompleted: {
     iface.addItemToPluginsToolbar(menuButton);
-    iface.addItemToPluginsToolbar(pointButton);
-    iface.addItemToPluginsToolbar(lineButton);
-    iface.addItemToPluginsToolbar(polygonButton);
-    iface.addItemToPluginsToolbar(selectButton);
-    iface.addItemToPluginsToolbar(confirmButton);
-    iface.addItemToPluginsToolbar(undoButton);
-    iface.addItemToPluginsToolbar(discardButton);
     attachStateMachine();
-    log("Pen Sketch v1.47 loaded");
+    log("Pen Sketch v1.48 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();
