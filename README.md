@@ -8,10 +8,17 @@ QField plugins by motohirooya
 
 In QField, go to Settings → Plugins → "Install plugin from URL", enter the plugin's URL below and enable the plugin. To update, install from the same URL again.
 
-| | Plugin | Version | Install URL |
-| --- | --- | --- | --- |
-| <img src="images/pen-sketch-icon.svg" width="32" alt=""> | Pen Sketch | 1.49 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip` |
-| <img src="images/vertex-tuner-icon.svg" width="32" alt=""> | Vertex Tuner | 2.24 | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip` |
+- <img src="images/pen-sketch-icon.svg" width="32" alt=""> **Pen Sketch** (version 1.49)
+
+  ```text
+  https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip
+  ```
+
+- <img src="images/vertex-tuner-icon.svg" width="32" alt=""> **Vertex Tuner** (version 2.24)
+
+  ```text
+  https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip
+  ```
 
 ## <img src="images/pen-sketch-icon.svg" width="28" alt=""> Pen Sketch
 
@@ -31,11 +38,23 @@ Tunes the vertices of the selected lines / polygons with a live preview: insert 
 
 Import a project from the URL in QField to try them.
 
-| Sample | Contents | URL |
-| --- | --- | --- |
-| Twemoji Christmas | 31 Christmas emoji as point, line and polygon symbols, on a Natural Earth background | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-christmas-sample.zip` |
-| Twemoji New Year | 30 New Year emoji (Japan and around the world) as point, line and polygon symbols, on a Natural Earth background | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-newyear-sample.zip` |
-| Test project | Point, line and polygon layers (and Multi types) with a type Value Map | `https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/sampleproject.zip` |
+- **Twemoji Christmas**: 31 Christmas emoji as point, line and polygon symbols, on a Natural Earth background
+
+  ```text
+  https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-christmas-sample.zip
+  ```
+
+- **Twemoji New Year**: 30 New Year emoji (Japan and around the world) as point, line and polygon symbols, on a Natural Earth background
+
+  ```text
+  https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/twemoji-newyear-sample.zip
+  ```
+
+- **Test project**: Point, line and polygon layers (and Multi types) with a type Value Map
+
+  ```text
+  https://raw.githubusercontent.com/motohirooya/PenSketch/main/samples/sampleproject.zip
+  ```
 
 Emoji: [Twemoji](https://github.com/jdecked/twemoji) (Copyright (c) 2014–2021 Twitter, (c) 2022–present Jason Sofonia & Justine De Caires, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Background: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
 
