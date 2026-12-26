@@ -79,6 +79,13 @@ names = ["displayToast"]
 
 # ---- dashBoard(凡例とマークアップ) ----
 [[group]]
+title = "縮尺(QfScaleBar)のプロパティ(objectName が無いので、これで探す)"
+plugins = ["ps"]
+kind = "qmlProperty"
+files = "*scalebar.qml"
+names = ["mapSettings", "lineWidth"]
+
+[[group]]
 title = "dashBoard のプロパティ"
 plugins = ["ps"]
 kind = "qmlProperty"
