@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.22
+// Version: 2.23
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -74,6 +74,7 @@
 //   2026-12-25 v2.18 「変形」タブを追加(#31)。選択した地物をまとめて拡大縮小・回転する。基準は選択した地物全体の重心
 //   2026-12-25 v2.19 編集で、QField の地物の一覧のパネルの上を押しても、下に隠れた頂点をつかまない(Pen Sketch #33 と同じ)
 //   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
+//   2026-12-26 v2.23 仮確定のあとに挿入・間引きへ移ったら、丸み 0%・間引き 0px(形を変えない値)から始める
 //   2026-12-26 v2.22 タブを移るとき、そのタブで値を動かした・変形したなら、その形を仮確定して次のタブの元にする。
 //                    保存は「実行」のときだけ(開いたときと形が変わった地物だけ)。仮確定は編集の「↶ 1つ戻る」で戻せる
 //   2026-12-26 v2.21 パネルの開閉を Pen Sketch に知らせる(Pen Sketch v1.49 以降は、開いている間はレイヤ名の帯を隠す)
@@ -133,7 +134,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.22 (debug) ---",
+            "--- Vertex Tuner v2.23 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1236,6 +1237,19 @@ Item {
             return ng || g;   // ポイントなど対象外の形はそのまま
         });
     }
+    // タブの値を「変えない」(丸み 0%、間引き 0px、100%・0°・移動なし)にする
+    function neutralizeTab(m) {
+        paramsLoading = true;
+        if (m === "insert") roundSlider.value = 0;
+        if (m === "thin") thinSlider.value = 0;
+        if (m === "xform") { scaleSlider.value = 100; rotSlider.value = 0; xformOffset = [0, 0]; }
+        paramsLoading = false;
+        if (m !== "insert" && m !== "thin") return;
+        var nt = {};
+        for (var k in neutralTabs) nt[k] = neutralTabs[k];
+        nt[m] = true;
+        neutralTabs = nt;
+    }
     function commitTab() {
         var m = toolMode, changed = false;
         if (m === "xform") changed = !xformIdle();
@@ -1249,18 +1263,16 @@ Item {
         pushHistory();
         previewGeoms = JSON.parse(JSON.stringify(ng));
         // 戻ってきたときに同じ変更を重ねてかけないよう、値を「変えない」にする
-        paramsLoading = true;
-        if (m === "insert") roundSlider.value = 0;
-        if (m === "thin") thinSlider.value = 0;
-        if (m === "xform") { scaleSlider.value = 100; rotSlider.value = 0; xformOffset = [0, 0]; }
-        paramsLoading = false;
-        if (m !== "xform") { var nt = {}; for (var k in neutralTabs) nt[k] = neutralTabs[k]; nt[m] = true; neutralTabs = nt; }
+        neutralizeTab(m);
         try { rebuildEditIndex(); } catch (e) { log("Rebuild after commit failed: " + e); }
         log("Tab " + m + " committed (history " + editHistory.length + ")");
     }
     function switchMode(m) {
         if (m === toolMode) return;
         commitTab();
+        // 仮確定や頂点の編集のあとは、まだ使っていないタブも「変えない」値から始める(v2.23)。
+        // 覚えている値のままだと、移っただけで形が変わって見えた
+        if (editHistory.length > 0 && (m === "insert" || m === "thin")) neutralizeTab(m);
         toolMode = m;
         tabTouched = false;
         if (m === "xform") {
@@ -1898,7 +1910,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.22", "Vertex Tuner v2.22") +
+                text: tl("頂点調整 v2.23", "Vertex Tuner v2.23") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -2075,13 +2087,13 @@ Item {
                     highlighted: true
                     onClicked: {
                         var mode = plugin.toolMode;
-                        // 値は、仮確定で「変えない」に戻したタブでなければ覚える
-                        if (mode === "insert" && !(plugin.neutralTabs.insert && !plugin.tabTouched)) {
+                        // 値は覚えて次に開いたときの初期値にする。「変えない」にしたタブの 0 は覚えない
+                        if (mode === "insert" && !(plugin.neutralTabs.insert && (!plugin.tabTouched || Math.round(roundSlider.value) === 0))) {
                             setVal("roundness", Math.round(roundSlider.value));
                             setVal("divisions", Math.round(divSlider.value));
                             setVal("minSpacePx", Math.round(spaceSlider.value));
                         }
-                        if (mode === "thin" && !(plugin.neutralTabs.thin && !plugin.tabTouched)) setVal("thinPx", plugin.thinPxOf(thinSlider.value));
+                        if (mode === "thin" && !(plugin.neutralTabs.thin && (!plugin.tabTouched || Math.round(thinSlider.value) === 0))) setVal("thinPx", plugin.thinPxOf(thinSlider.value));
                         // ポイントで「編集」に固定したときは、ライン・ポリゴン用に覚えたモードを変えない
                         if (!plugin.pointSel) setVal("mode", mode === "thin" ? 1 : mode === "move" ? 2 : mode === "xform" ? 3 : 0);
                         var sel = plugin.previewSel;
@@ -2158,32 +2170,11 @@ Item {
         function onStateChanged() { plugin.onQfStateChanged(); }
     }
 
-    // デバッグ(v2.20.1): オフにしても次の起動で読み込まれる件。QField はプラグインの状態を
-    // /qfield/plugins/<main.qml のパスの / を _ にしたもの>/ に uuid・userEnabled・permissionGranted で持つ。
-    // 今のパスの値と、QField が知っている状態を出す
-    function logPluginState() {
-        try {
-            var url = String(Qt.resolvedUrl("main.qml"));
-            var path = decodeURIComponent(url.replace(/^file:\/\//, ""));
-            var key = "/qfield/plugins/" + path.replace(/\//g, "_");
-            log("Plugin path: " + path);
-            ["uuid", "userEnabled", "permissionGranted"].forEach(function (k) {
-                log("  " + k + "=" + safe(function () { return settings.value(key + "/" + k, "(none)"); }));
-            });
-            var dir = path.replace(/\/main\.qml$/, "");
-            var uuid = dir.substring(dir.lastIndexOf("/") + 1);
-            log("  isAppPluginEnabled(" + uuid + ")=" + safe(function () { return pluginManager.isAppPluginEnabled(uuid); }));
-            var list = safe(function () { return pluginManager.availableAppPlugins; });
-            log("  availableAppPlugins=" + (list && list.length !== undefined ? list.length : list));
-        } catch (e) { log("Plugin state failed: " + e); }
-    }
-
     Component.onCompleted: {
         refreshLang();
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.22 (debug) loaded");
-        logPluginState();
+        log("Vertex Tuner v2.23 loaded");
     }
 }

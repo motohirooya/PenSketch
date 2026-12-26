@@ -46,7 +46,7 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
    - Vertices at the same spot (polygon start/end, corners shared by selected features) move together; adding to or deleting from a shared edge applies to both features
    - Snap: Off / Visible layers / Same layer. While dragging, the vertex snaps to a vertex within 15 px on screen, otherwise to an edge (an orange circle shows it). "Same layer" includes features that are not selected
    - "↶ Undo" steps back one edit. "Run" saves only the features whose shape changed
-   - When you switch tabs after changing a value, editing or transforming, that shape is kept as a provisional result and the next tab starts from it. Switching without touching anything keeps nothing. The committed tab's values go back to "no change" (roundness 0%, thin 0 px, 100% / 0 degrees). "↶ Undo" in Edit also undoes these steps; nothing is saved until Run
+   - When you switch tabs after changing a value, editing or transforming, that shape is kept as a provisional result and the next tab starts from it. Switching without touching anything keeps nothing. After that, every tab starts from "no change" (roundness 0%, thin 0 px, 100% / 0 degrees). "↶ Undo" in Edit also undoes these steps; nothing is saved until Run
    - Opening the panel turns off the Pen Sketch tool (so it does not take the vertex edits)
    - For points only Edit > Move is available (the rest is grayed out)
 
@@ -70,6 +70,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-26 v2.23 after a provisional change, Insert and Thin start from "no change" (roundness 0%, thin 0 px)
 - 2026-12-26 v2.22 switching tabs keeps the changes made in the tab as the base for the next tab (saved only on Run)
 - 2026-12-26 v2.21 tells Pen Sketch when the panel opens and closes (Pen Sketch v1.49 or later hides its band meanwhile)
 - 2026-12-25 v2.20 Transform: drag the selected features to move them together
