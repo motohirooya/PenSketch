@@ -26,7 +26,8 @@ Before using the plugin in QField, prepare the output layer in QGIS.
 - Type buttons show the description; the value is written to the feature.
 - When the values match the categories, features are drawn with the symbol of their type.
   Choose "Symbol and text" or "Symbol only" for "Type buttons" in the common settings to show those symbols on the buttons.
-- A field named `TYPE` is chosen automatically when you choose the layer. Other names can be chosen in the settings.
+- A layer whose `TYPE` field (upper or lower case) has a Value Map appears in the layer list with its types, with nothing to set up.
+  For a field with another name, or a layer without types, use "3. Layer settings".
 
 ## Install
 
@@ -38,7 +39,7 @@ In QField, go to Settings → Plugins → "Install plugin from URL", enter this 
 
 ### 1. First-run settings
 
-Only the menu button is shown on the toolbar. Press it to open the settings screen, choose the two settings below and press OK. The tool buttons then appear.
+Press the <img src="../images/pen-sketch-pen.svg" width="24" alt=""> **pen button** on the toolbar to open the settings screen, choose the two settings below and press OK.
 
 - **Use a pen**
   - On: only the pen draws; fingers pan and zoom the map (for tablets with a pen)
@@ -50,30 +51,35 @@ Only the menu button is shown on the toolbar. Press it to open the settings scre
 
 You can change both later in "6. Common settings".
 
-### 2. Buttons
+### 2. Pen button and band
 
-- **Menu button**: tap to show/hide the tool buttons (<img src="../images/pen-sketch-menu-open.svg" width="24" alt=""> open, triangle ▲ at the bottom / <img src="../images/pen-sketch-menu-closed.svg" width="24" alt=""> closed, ▼)
-  - While closed, it shows the icon of the active tool. Opening the buttons turns that tool off
-  - Long-press to open the common settings
-- **Tool buttons**: <img src="../images/pen-sketch-point.svg" width="24" alt=""> Point, <img src="../images/pen-sketch-line.svg" width="24" alt=""> Line, <img src="../images/pen-sketch-polygon.svg" width="24" alt=""> Polygon, <img src="../images/pen-sketch-select.svg" width="24" alt=""> Select
-  - Tap: turn that tool on/off. Pressing another tool switches to it
-  - Long-press: settings for that tool
-- On small screens such as phones, the tool buttons close automatically when you turn a tool on (so they don't overlap the zoom buttons)
+- <img src="../images/pen-sketch-pen.svg" width="24" alt=""> **Pen button** (toolbar)
+  - Tap: turn Pen Sketch on/off. While it is on, a band is shown at the bottom of the screen
+  - Long-press: open "6. Common settings"
+- **The band**, from left to right
+  - **Draw**: draw on the current layer. The icon is the layer's shape (<img src="../images/pen-sketch-point.svg" width="24" alt=""> Point, <img src="../images/pen-sketch-line.svg" width="24" alt=""> Line, <img src="../images/pen-sketch-polygon.svg" width="24" alt=""> Polygon). Press again to turn it off; the band stays
+  - <img src="../images/pen-sketch-select.svg" width="24" alt=""> **Select**: see "5. Select". Long-press to choose its target layer
+  - <img src="../images/vertex-tuner-icon.svg" width="24" alt=""> **Vertex Tuner**: shown only when Vertex Tuner is installed; opens its panel. The band is hidden while the panel is open (Vertex Tuner v2.21 or later)
+  - **Layer name**: the current output layer. Tap to open the list and choose the layer to draw on. While the list is open, tapping the band closes it
+  - <img src="../images/pen-sketch-settings.svg" width="24" alt=""> **Layer settings**: see "3. Layer settings"
+- The layer list shows markups (QField 4.4 and later; point, line and polygon for each collection) and map layers
+  - Map layers are listed when their `TYPE` field has a Value Map. Other layers can be added in "3. Layer settings"
+  - The color of markups is picked from the list on the left (10 colors). With no collection, "New collection" creates one named "Pen Sketch"
+- When the feature list opens, the band moves out of its way
+- Not available in QField's edit mode (the button turns gray and the band is hidden)
 
-### 3. Tool settings (output layer and type)
+### 3. Layer settings
 
-Long-press a tool button to set it up. Pressing OK turns the tool on.
-If no output layer has been chosen, this screen opens the first time you press the tool.
+Press <img src="../images/pen-sketch-settings.svg" width="24" alt=""> at the right end of the band to set up each layer. Pressing OK lets you draw on that layer.
 
-- **Output layer** (required): choose a layer that matches the shape
-  - Point: Point / MultiPoint, Line: LineString / MultiLineString, Polygon: Polygon / MultiPolygon
-  - Hidden layers are listed below the visible ones, marked "(hidden)". The plugin does not change layer visibility, so turn the layer on in the legend to see what you drew
-  - On QField 4.4 and later the list ends with "Markups: collection name". Choose one to draw into that markup collection, picking the color from the list on the left (10 colors). With no collection, "Markups (new collection)" creates one named "Pen Sketch"
-- **Type field**: choose a field with a "Value Map" (see "Preparing in QGIS")
-  - A field named `TYPE` is chosen automatically when you choose the layer
-  - With "(No type)", only the geometry is saved and no attribute is written
-- **Drawing** (Line / Polygon): "Freehand" (default) or "Place vertices"
-- Settings are remembered per project and per tool
+- **Layer**: the layer to set up. Layers that are not in the layer list appear here too
+- **Type field (Value Map)**: choose a field with a "Value Map" (see "Preparing in QGIS")
+  - A `TYPE` field with a Value Map is chosen from the start
+  - **Hide (not in the list)**: keep the layer out of the layer list. This is the default for layers without `TYPE`
+  - **(No type)**: list the layer and save only the geometry, with no attribute written
+- **Drawing** (Line / Polygon): "Freehand" (default) or "Place vertices", remembered separately for lines and polygons
+- Settings are remembered per project
+- The plugin does not change layer visibility. To see what you drew on a hidden layer, turn it on in the legend
 
 ### 4. Drawing
 
@@ -82,7 +88,7 @@ If no output layer has been chosen, this screen opens the first time you press t
 - <img src="../images/pen-sketch-line.svg" width="24" alt=""> **Line**: saved the moment you lift the pen. The next line you draw becomes a new feature
 - <img src="../images/pen-sketch-polygon.svg" width="24" alt=""> **Polygon**: saved the moment you lift the pen, closing the shape from end to start. A self-intersecting shape is not saved and an error is shown
 - **Place vertices** (Drawing setting): each pen tap places a vertex (with "Use a pen" off, a finger tap too; a finger drag moves the map)
-  - Once a vertex is placed, the toolbar shows only <img src="../images/pen-sketch-confirm.svg" width="24" alt=""> **Confirm**, <img src="../images/pen-sketch-undo.svg" width="24" alt=""> **Undo** and <img src="../images/pen-sketch-discard.svg" width="24" alt=""> **Discard**. You cannot switch tools while drawing
+  - Once a vertex is placed, the buttons on the band become <img src="../images/pen-sketch-confirm.svg" width="24" alt=""> **Confirm**, <img src="../images/pen-sketch-undo.svg" width="24" alt=""> **Undo** and <img src="../images/pen-sketch-discard.svg" width="24" alt=""> **Discard**. You cannot change the layer while drawing
   - Confirm needs 2 points for a line and 3 for a polygon (gray until then). If the shape cannot be saved (e.g. self-intersection), the vertices are kept
   - Vertices stay when you move the map. They are discarded if QField switches to edit mode
 - The attribute form does not open. Other attributes are not entered, so required fields must be satisfied by default values
@@ -91,11 +97,11 @@ If no output layer has been chosen, this screen opens the first time you press t
 
 - Selects the features that touch the area you draw around. Edit or delete them with QField's own tools
 - A light touch with the pen clears the selection and closes the list
-- In the settings, choose the target layer: "Output layer (last used Point/Line/Polygon)" or "Choose a layer"
+- The target is the layer shown on the band. Long-press the Select button to fix it to another layer
 
 ### 6. Common settings
 
-Long-press the menu button to open them. They are remembered on this device.
+Long-press the pen button on the toolbar to open them. They are remembered on this device.
 
 - **Use a pen**, **Type buttons**: same as "1. First-run settings"
 - **Reset input method**: go back to the first-run settings screen
@@ -105,6 +111,8 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-26 v1.49 Vertex Tuner button on the band (#34); tapping the band again closes the layer list
+- 2026-12-26 v1.48 a band at the bottom shows the current layer and holds layer switching, drawing, selecting and settings; one toolbar button (#34)
 - 2026-12-25 v1.47 no longer draws on the map through QField's feature list panel, including "Process selected features" (#33)
 - 2026-12-23 v1.46 common setting "Type buttons": text only, symbol and text, or symbol only
 - 2026-12-18 v1.45 code cleanup (no change in behavior)

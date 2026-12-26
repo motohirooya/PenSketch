@@ -53,7 +53,7 @@ names = ["logMessage", "findItemByObjectName", "addItemToPluginsToolbar", "mainW
 title = "objectName(findItemByObjectName で探す部品)"
 plugins = ["ps", "vt"]
 kind = "objectName"
-names = ["featureForm", "dashBoard", "stateMachine", "mapCanvasContainer"]
+names = ["featureForm", "dashBoard", "stateMachine", "mapCanvasContainer", "locationToolbar"]
 
 [[group]]
 title = "stateMachine の状態(編集モードの判定)"

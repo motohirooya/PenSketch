@@ -45,8 +45,9 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
    - Touching away from the vertices moves the map
    - Vertices at the same spot (polygon start/end, corners shared by selected features) move together; adding to or deleting from a shared edge applies to both features
    - Snap: Off / Visible layers / Same layer. While dragging, the vertex snaps to a vertex within 15 px on screen, otherwise to an edge (an orange circle shows it). "Same layer" includes features that are not selected
-   - "↶ Undo" steps back one edit. "Run" saves only the features whose shape changed
-   - Switching to Insert or Thin after editing works on the edited shape
+   - "Run" saves only the features whose shape changed
+   - When you switch tabs after changing a value, editing or transforming, that shape is kept as a provisional result and the next tab starts from it. Switching without touching anything keeps nothing. After that, every tab starts from "no change" (roundness 0%, thin 0 px, 100% / 0 degrees). Nothing is saved until Run
+   - "↶ Undo" works in every tab and steps back one operation at a time (slider, move, vertex edit). If the operation was made in another tab, it switches to that tab. Repeated −/+ taps count as one
    - Opening the panel turns off the Pen Sketch tool (so it does not take the vertex edits)
    - For points only Edit > Move is available (the rest is grayed out)
 
@@ -55,7 +56,7 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
    - Scale: 10-300%. Rotate: -180 to 180 degrees (clockwise is +)
    - The base point is the centroid of all selected features (red cross): the area centroid if there are polygons, otherwise the length centroid of the lines, otherwise the mean of the points
    - Scaling and rotation use the centroid after the move
-   - Reset returns to no move / 100% / 0 degrees; the panel always opens that way
+   - The panel always opens with no move, 100% and 0 degrees
    - Works for points too
 
    Thinning first and then inserting gives a smooth curve through fewer vertices. The preview follows the slider. Press "Run" to rewrite and save the selected features.
@@ -70,6 +71,10 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-26 v2.24 "↶ Undo" works in every tab (Reset in Transform is gone)
+- 2026-12-26 v2.23 after a provisional change, Insert and Thin start from "no change" (roundness 0%, thin 0 px)
+- 2026-12-26 v2.22 switching tabs keeps the changes made in the tab as the base for the next tab (saved only on Run)
+- 2026-12-26 v2.21 tells Pen Sketch when the panel opens and closes (Pen Sketch v1.49 or later hides its band meanwhile)
 - 2026-12-25 v2.20 Transform: drag the selected features to move them together
 - 2026-12-25 v2.19 Edit: pressing on QField's feature list panel no longer grabs a vertex hidden under it
 - 2026-12-25 v2.18 new Transform tab (scale and rotate the selected features together around their overall centroid)
