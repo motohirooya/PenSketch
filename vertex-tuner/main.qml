@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.20
+// Version: 2.21
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -74,6 +74,7 @@
 //   2026-12-25 v2.18 「変形」タブを追加(#31)。選択した地物をまとめて拡大縮小・回転する。基準は選択した地物全体の重心
 //   2026-12-25 v2.19 編集で、QField の地物の一覧のパネルの上を押しても、下に隠れた頂点をつかまない(Pen Sketch #33 と同じ)
 //   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
+//   2026-12-26 v2.21 パネルの開閉を Pen Sketch に知らせる(Pen Sketch v1.49 以降は、開いている間はレイヤ名の帯を隠す)
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
 //   2026-12-17 v2.12.2 レイヤの CRS がプロジェクトと違うとき、間引きの幅と最小間隔をレイヤの単位に直す
@@ -130,7 +131,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.20.1 (debug) ---",
+            "--- Vertex Tuner v2.21 (debug) ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1131,6 +1132,17 @@ Item {
         } catch (e) { log("Could not turn off the Pen Sketch tool: " + e); }
     }
 
+    // パネルの開閉を Pen Sketch に知らせる(v2.21)。Pen Sketch は、開いている間はレイヤ名の帯を隠す。
+    // その関数がない版の Pen Sketch なら何もしない
+    function tellPenSketch(open) {
+        try {
+            var kids = tunerButton.parent ? tunerButton.parent.children : [];
+            for (var i = 0; i < kids.length; i++) {
+                if (typeof kids[i].vertexTunerPanelState === "function") { kids[i].vertexTunerPanelState(open); return; }
+            }
+        } catch (e) { log("Could not tell Pen Sketch about the panel: " + e); }
+    }
+
     function stopPreview() {
         previewOn = false;
         previewSel = null;
@@ -1821,13 +1833,13 @@ Item {
             plugin.editTool = et === 1 ? "add" : et === 2 ? "delete" : "move";
             plugin.snapMode = Math.max(0, Math.min(2, getVal("snap", 0)));
         }
-        onOpened: { if (!startPreview()) close(); else { dimSelection(); turnOffPenSketch(); } }
-        onClosed: { restoreSelection(); stopPreview(); }
+        onOpened: { if (!startPreview()) close(); else { dimSelection(); turnOffPenSketch(); tellPenSketch(true); } }
+        onClosed: { restoreSelection(); stopPreview(); tellPenSketch(false); }
         ColumnLayout {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.20.1", "Vertex Tuner v2.20.1") +
+                text: tl("頂点調整 v2.21", "Vertex Tuner v2.21") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -2120,7 +2132,7 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.20.1 (debug) loaded");
+        log("Vertex Tuner v2.21 (debug) loaded");
         logPluginState();
     }
 }

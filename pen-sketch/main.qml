@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.48.1
+// Version: 1.49
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -38,6 +38,8 @@
 //   - 出力先と種別の設定はプロジェクトごと・レイヤごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-26 v1.49 帯に Vertex Tuner のボタンを出す(入っているときだけ。Vertex Tuner v2.21 以降なら、パネルが開いている間は帯を隠す)。
+//                    レイヤの一覧が開いているとき、帯をもう一度押すと閉じる。帯をペンで押すと範囲選択の結果が消えるのを直した
 //   2026-12-26 v1.48 画面の下に今のレイヤ名の帯を出し、タップで一覧から出力先を切り替える(#34)。ツールバーのボタンは1つにする。
 //                    種別の設定(隠す・種別なし・フィールド)はレイヤごとに覚える
 //   2026-12-25 v1.47 QField の地物の一覧(「選択した地物を処理」を含む)のパネルの上では描かない(#33)
@@ -201,7 +203,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.48.1 ---",
+      "--- Pen Sketch v1.49 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -731,6 +733,8 @@ Item {
     if (qfEditMode) { toast(tl("編集モードでは使用できません", "Not available in edit mode")); return; }
     ensureLoaded();
     findQfItems();
+    closeVertexTuner();
+    vtPanelOpen = false;
     barOn = true;
     log("Pen Sketch on");
     refreshBar();
@@ -752,6 +756,13 @@ Item {
     layerPopup.entries = layerEntries(false);
     log("Layer list: " + layerPopup.entries.length + " entries");
     layerPopup.open();
+  }
+  // 帯のレイヤ名のタップ: 開いていれば閉じる(v1.49)。閉じたのと同じタップが帯にも届いたときは、開き直さない
+  property double layerListClosedAt: 0
+  function layerTap() {
+    if (layerPopup.visible) { layerPopup.close(); return; }
+    if (Date.now() - layerListClosedAt < 300) { log("Layer name tapped right after closing the list, ignored"); return; }
+    openLayerList();
   }
   // 一覧で選んだとき。範囲選択中なら、そのレイヤを対象にして範囲選択を続ける。それ以外は描く
   function pickLayer(e) {
@@ -1053,18 +1064,43 @@ Item {
     return true;
   }
 
+  // ---- Vertex Tuner との連携(v1.49) ----
+  property var vtButton: null         // ツールバーの Vertex Tuner のボタン。無ければ null
+  property bool vtPanelOpen: false    // Vertex Tuner のパネルが開いているか(Vertex Tuner v2.21 以降が知らせる)。開いている間は帯を隠す
+  function findVertexTuner() {
+    var found = null;
+    try {
+      var kids = menuButton.parent ? menuButton.parent.children : [];
+      for (var i = 0; i < kids.length; i++) if (typeof kids[i].vertexTunerPanelClose === "function") { found = kids[i]; break; }
+    } catch (e) { log("Looking for Vertex Tuner failed: " + e); }
+    vtButton = found;
+    return found;
+  }
+  function openVertexTuner() {
+    var b = findVertexTuner();
+    if (!b) { log("Vertex Tuner not found"); return; }
+    log("Vertex Tuner button in the band");
+    b.clicked();
+  }
+  // Vertex Tuner がパネルを開いたとき・閉じたときに呼ぶ
+  function vertexTunerPanelState(open) {
+    if (vtPanelOpen === !!open) return;
+    vtPanelOpen = !!open;
+    log("Vertex Tuner panel " + (vtPanelOpen ? "opened" : "closed"));
+  }
+
+  // ペンで帯のボタンを押したときの時刻(v1.49)。ボタンが動いた直後に、同じペンの操作が描画用の層でも終わる
+  // (位置は取れず、動いた量は 0)。範囲選択では「触れただけ」と扱って地物の選択を消していた(v1.48 の実機ログ)
+  property double penButtonAt: 0
+  function markPenButton() { penButtonAt = Date.now(); }
+
   // ツールをオンにするとき、Vertex Tuner のパネルが開いていれば閉じてもらう(v1.44)。
   // v1.26 で Vertex Tuner が penSketchToolOff を呼ぶのと対になる。関数が無い版の Vertex Tuner なら何もしない
   function closeVertexTuner() {
-    try {
-      var kids = menuButton.parent ? menuButton.parent.children : [];
-      for (var i = 0; i < kids.length; i++) {
-        if (typeof kids[i].vertexTunerPanelClose === "function") {
-          if (kids[i].vertexTunerPanelClose("Pen Sketch")) log("Closed the Vertex Tuner panel");
-          return;
-        }
-      }
-    } catch (e) { log("Could not close the Vertex Tuner panel: " + e); }
+    var b = findVertexTuner();
+    if (!b) return;
+    try { if (b.vertexTunerPanelClose("Pen Sketch")) log("Closed the Vertex Tuner panel"); }
+    catch (e) { log("Could not close the Vertex Tuner panel: " + e); }
   }
 
   // 描く(m は point / line / polygon)か範囲選択(select)をオンにする。オンのものをもう一度押すとオフ(帯は残る)。
@@ -1153,7 +1189,7 @@ Item {
   // v1.25: 同じプラグインのツールバーに並ぶ、ほかのプラグインのボタン(Vertex Tuner など)も対象にする。
   // 範囲選択のあとに Vertex Tuner のボタンをペンで押せなかった(ツールがオンのままで、描画用の層が受けていた)。
   function buttonAt(pos) {
-    var btns = [menuButton, confirmButton, undoButton, discardButton, drawButton, selectButton, layerButton, settingsButton];
+    var btns = [menuButton, confirmButton, undoButton, discardButton, drawButton, selectButton, layerButton, settingsButton, vtBarButton];
     try {
       var kids = menuButton.parent ? menuButton.parent.children : [];
       for (var k = 0; k < kids.length; k++) {
@@ -1887,6 +1923,17 @@ Item {
             if (!held) Qt.callLater(function() { b.clicked(); });
             return;
           }
+          // 帯のボタンを押したのと同じ操作、または位置が一度も取れなかった操作は、描画にも選択にも使わない(v1.49)
+          if (Date.now() - plugin.penButtonAt < 150 || (!overlay.pointPos && !overlay.startPos && overlay.movedMax === 0)) {
+            if (!plugin.vertexMode && plugin.pendingVertices.length > 0) { plugin.pendingVertices = []; previewCanvas.requestPaint(); }
+            plugin.lineIgnored = false;
+            plugin.log("Pen press on a button, not used on the map");
+            overlay.gestureMulti = false;
+            overlay.gestureFinger = overlay.touchCount > 0;
+            overlay.pointPos = null;
+            overlay.startPos = null;
+            return;
+          }
           var multi = overlay.gestureMulti, finger = overlay.gestureFinger;
           if (multi) {
             // 2本指の操作だったので何もしない
@@ -2102,6 +2149,8 @@ Item {
     round: true
     // ほかのプラグインがツールバーの子から探して呼ぶ(v1.26、Vertex Tuner がパネルを開いたとき)
     function penSketchToolOff(caller) { return plugin.penSketchToolOff(caller); }
+    // Vertex Tuner(v2.21 以降)がパネルの開閉を知らせる(v1.49)
+    function vertexTunerPanelState(open) { plugin.vertexTunerPanelState(open); }
     onClicked: plugin.powerTap()
     onPressAndHold: { plugin.refreshLanguage(); if (!plugin.inputModeSet) plugin.openFirstRun(); else commonDialog.open(); }
     // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
@@ -2126,6 +2175,15 @@ Item {
   // ---- レイヤ名の帯(#34、v1.48) ----
   // 種別の一覧と同じく地図の入れ物の子にする。QField のボタンと縮尺は動かせないので、
   // 縮尺の上、現在地ボタンの左に置く。地物の一覧が出ている間は、横持ちなら残りの幅に縮め、縦持ちなら一覧の上に移す
+  // 帯のボタンのペンのタップ。QField のボタンはペンに反応しないので、受けて同じ動作にする(v1.13)
+  component PenTap: TapHandler {
+    enabled: !layerPopup.visible   // 一覧が開いている間は、一覧の側(bandCatcher)で受ける
+    acceptedDevices: PointerDevice.Stylus
+    gesturePolicy: TapHandler.WithinBounds
+    grabPermissions: PointerHandler.CanTakeOverFromAnything
+    onTapped: { plugin.markPenButton(); parent.clicked(); }
+  }
+
   Rectangle {
     id: bar
     parent: plugin.mapContainer
@@ -2144,7 +2202,7 @@ Item {
     width: Math.max(0, Math.min(rightLimit - x, 560))
     height: 52
     // 地物の一覧が画面いっぱいのときは出さない
-    visible: plugin.barOn && !plugin.qfEditMode && width >= 200 && y > plugin.topSafeMargin + 60
+    visible: plugin.barOn && !plugin.vtPanelOpen && !plugin.qfEditMode && width >= 200 && y > plugin.topSafeMargin + 60
     radius: 10
     color: "#ee222222"
     border.color: "#50565c"
@@ -2164,6 +2222,7 @@ Item {
     // ボタンの間を押したとき、下の地図に渡さない
     MouseArea { anchors.fill: parent }
     TapHandler {
+      enabled: !layerPopup.visible
       acceptedDevices: PointerDevice.Stylus
       gesturePolicy: TapHandler.WithinBounds
       grabPermissions: PointerHandler.CanTakeOverFromAnything
@@ -2186,12 +2245,7 @@ Item {
         round: true
         onClicked: plugin.commitVertices()
         // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-        }
+        PenTap {}
       }
       QfToolButton {
         id: undoButton
@@ -2202,12 +2256,7 @@ Item {
         round: true
         onClicked: plugin.undoVertex()
         // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-        }
+        PenTap {}
       }
       QfToolButton {
         id: discardButton
@@ -2218,12 +2267,7 @@ Item {
         round: true
         onClicked: plugin.discardVertices()
         // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-        }
+        PenTap {}
       }
 
       // 描く。絵は今のレイヤの形
@@ -2236,12 +2280,7 @@ Item {
         round: true
         onClicked: plugin.toggleMode(plugin.lastDrawMode)
         // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-        }
+        PenTap {}
       }
       // 範囲選択。長押しで対象レイヤの設定
       QfToolButton {
@@ -2254,13 +2293,20 @@ Item {
         onClicked: plugin.toggleMode("select")
         onPressAndHold: plugin.openSettings("select")
         // QField のボタンはペンに反応しないので、ペンのタップと長押しを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-          onLongPressed: parent.pressAndHold()
-        }
+        PenTap { onLongPressed: { plugin.markPenButton(); parent.pressAndHold(); } }
+      }
+
+      // Vertex Tuner(v1.49)。入っているときだけ出し、ツールバーの Vertex Tuner のボタンを押したことにする。
+      // 横持ちで地物の一覧が出るとツールバーのボタンが隠れるため、範囲選択からそのまま開けるように帯にも置く
+      QfToolButton {
+        id: vtBarButton
+        visible: !plugin.drawingVertices && !!plugin.vtButton
+        iconSource: plugin.vtButton ? plugin.vtButton.iconSource : ""
+        iconColor: "white"
+        bgcolor: "#444444"
+        round: true
+        onClicked: plugin.openVertexTuner()
+        PenTap {}
       }
 
       // 今のレイヤ名。タップで一覧を開く。描いている途中は変えられない
@@ -2281,7 +2327,8 @@ Item {
             source: Qt.resolvedUrl("icon-" + plugin.barKind + ".svg")
             Layout.preferredWidth: 20
             Layout.preferredHeight: 20
-            visible: plugin.barName !== ""
+            // 幅の狭い画面では名前を優先する(形は描くボタンの絵でもわかる)
+            visible: plugin.barName !== "" && layerButton.width >= 170
           }
           Text {
             Layout.fillWidth: true
@@ -2293,14 +2340,9 @@ Item {
           }
           Text { visible: !plugin.drawingVertices; text: "\u25BC"; color: "white"; font.pixelSize: 12 }
         }
-        onClicked: plugin.openLayerList()
+        onClicked: plugin.layerTap()
         // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-        }
+        PenTap {}
       }
 
       // レイヤの設定
@@ -2313,12 +2355,7 @@ Item {
         round: true
         onClicked: plugin.openSettings("layer")
         // QField のボタンはペンに反応しないので、ペンのタップを受けて同じ動作にする(v1.13)
-        TapHandler {
-          acceptedDevices: PointerDevice.Stylus
-          gesturePolicy: TapHandler.WithinBounds
-          grabPermissions: PointerHandler.CanTakeOverFromAnything
-          onTapped: parent.clicked()
-        }
+        PenTap {}
       }
     }
   }
@@ -2331,6 +2368,9 @@ Item {
     modal: true
     dim: false
     padding: 6
+    // 下の余白を帯の上まで広げ、一覧が開いている間の帯のタップを bandCatcher で受ける(v1.49)
+    readonly property real bandArea: bar.height + 4
+    bottomPadding: 6 + bandArea
     property var entries: []
     property real maxHeight: 300
     function place() {
@@ -2338,7 +2378,7 @@ Item {
       x = q.x;
       width = bar.width;
       maxHeight = Math.max(120, q.y - plugin.topSafeMargin - 12);
-      y = Qt.binding(function() { return q.y - 4 - layerPopup.height; });
+      y = Qt.binding(function() { return q.y + bar.height - layerPopup.height; });
     }
     onAboutToShow: place()
     // 今のレイヤが見える位置から始める(横持ちの iPhone では全部は入らない)
@@ -2346,9 +2386,27 @@ Item {
       for (var i = 0; i < entries.length; i++)
         if (entries[i].name === plugin.barName && entries[i].kind === plugin.barKind) { layerView.positionViewAtIndex(i, ListView.Contain); break; }
     }
-    height: Math.min(layerView.contentHeight + 12, maxHeight)
-    background: Rectangle { radius: 10; color: "#f0222222"; border.color: "#50565c" }
+    height: Math.min(layerView.contentHeight + 12, maxHeight) + bandArea
+    onVisibleChanged: if (!visible) plugin.layerListClosedAt = Date.now()
+    background: Item {
+      Rectangle { anchors.fill: parent; anchors.bottomMargin: layerPopup.bandArea; radius: 10; color: "#f0222222"; border.color: "#50565c" }
+    }
     contentItem: Item {
+      // 帯の上。どこを押しても一覧を閉じる
+      MouseArea {
+        id: bandCatcher
+        x: -6
+        y: parent.height + 6 + 4
+        width: layerPopup.width
+        height: bar.height
+        onClicked: layerPopup.close()
+        TapHandler {
+          acceptedDevices: PointerDevice.Stylus
+          gesturePolicy: TapHandler.WithinBounds
+          grabPermissions: PointerHandler.CanTakeOverFromAnything
+          onTapped: { plugin.markPenButton(); layerPopup.close(); }
+        }
+      }
       ListView {
         id: layerView
         anchors.top: parent.top
@@ -2584,7 +2642,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.48.1)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.49)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2731,7 +2789,7 @@ Item {
   Component.onCompleted: {
     iface.addItemToPluginsToolbar(menuButton);
     attachStateMachine();
-    log("Pen Sketch v1.48.1 loaded");
+    log("Pen Sketch v1.49 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();
