@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.51
+// Version: 1.52
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -38,6 +38,7 @@
 //   - 出力先と種別の設定はプロジェクトごと・レイヤごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-27 v1.52 帯を出したままプラグインを入れ直すと、縮尺と方位が上がったまま戻らなかったのを直した
 //   2026-12-26 v1.51 帯を画面の一番下に置き、QField の縮尺を帯の上に動かす(QField の編集モードと同じ並び)
 //   2026-12-26 v1.50 地図を回転すると出る QField の方位のボタンが帯に重なったので、帯が出ている間は帯の上に動かす
 //   2026-12-26 v1.49 帯に Vertex Tuner のボタンを出す(入っているときだけ。Vertex Tuner v2.21 以降なら、パネルが開いている間は帯を隠す)。
@@ -205,7 +206,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.51 ---",
+      "--- Pen Sketch v1.52 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -2173,26 +2174,35 @@ Item {
   // 帯が QField の縮尺と方位の場所に出ているか(v1.50)。縦持ちで地物の一覧が出ると帯だけ上に移るので、そのときは動かさない
   readonly property bool qfLifted: bar.visible && !bar.formBelow
   // QField は縮尺を下から 10、方位のボタンを下から 54 に固定している。帯が出ている間だけ両方を帯の上に動かし、
-  // 帯が消えたら元の値に戻す(方位は v1.50、縮尺は v1.51)
+  // 帯が消えたら元の位置に戻す(方位は v1.50、縮尺は v1.51)
   readonly property real liftedMargin: bar.mapBottom - bar.y + 4
   readonly property bool scaleLifted: qfLifted && !!qfScale && qfScale.visible
   readonly property real compassMargin: liftedMargin + (scaleLifted ? 44 : 0)
   // 帯の上に動かしたものの上端(下からの高さ)。種別の一覧をその上に収める
   readonly property real liftedTop: qfLifted && qfCompass && qfCompass.visible ? compassMargin + qfCompass.height
                                     : scaleLifted ? liftedMargin + qfScale.height : 0
+  // 元の値は覚えずに決めた値へ戻す(v1.52)。帯を出したままプラグインを入れ直すと、前のプラグインが上げた値が残り、
+  // 新しいプラグインがそれを元の値と思って、帯を消しても戻らなかった
+  readonly property real scaleHome: 10
+  readonly property real compassHome: 54
   Binding {
     target: plugin.qfScale ? plugin.qfScale.anchors : null
     property: "bottomMargin"
-    value: plugin.liftedMargin
-    when: plugin.qfLifted && !!plugin.qfScale
-    restoreMode: Binding.RestoreBindingOrValue
+    value: plugin.qfLifted ? plugin.liftedMargin : plugin.scaleHome
+    when: !!plugin.qfScale
+    restoreMode: Binding.RestoreNone
   }
   Binding {
     target: plugin.qfCompass ? plugin.qfCompass.anchors : null
     property: "bottomMargin"
-    value: plugin.compassMargin
-    when: plugin.qfLifted && !!plugin.qfCompass
-    restoreMode: Binding.RestoreBindingOrValue
+    value: plugin.qfLifted ? plugin.compassMargin : plugin.compassHome
+    when: !!plugin.qfCompass
+    restoreMode: Binding.RestoreNone
+  }
+  // プラグインをオフにしたり入れ直したりしたとき
+  Component.onDestruction: {
+    try { if (qfScale) qfScale.anchors.bottomMargin = scaleHome; } catch (e) {}
+    try { if (qfCompass) qfCompass.anchors.bottomMargin = compassHome; } catch (e1) {}
   }
   // 縮尺には objectName が無いので、方位のボタンと同じ入れ物の中から、縮尺だけが持つプロパティで探す
   function findScaleBar() {
@@ -2683,7 +2693,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.51)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.52)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2830,10 +2840,11 @@ Item {
   Component.onCompleted: {
     iface.addItemToPluginsToolbar(menuButton);
     attachStateMachine();
-    log("Pen Sketch v1.51 loaded");
+    log("Pen Sketch v1.52 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();
     loadGlobal();
+    findQfItems();   // 前のプラグインが上げたままの縮尺と方位があれば、ここで戻る(v1.52)
   }
 }
