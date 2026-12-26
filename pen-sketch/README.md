@@ -111,6 +111,7 @@ The UI is shown in Japanese when QField's language is Japanese, otherwise in Eng
 
 ## History
 
+- 2026-12-26 v1.51 the band sits at the very bottom and QField's scale bar moves above it, as in QField's edit mode
 - 2026-12-26 v1.50 QField's compass button, shown when the map is rotated, moves above the band instead of overlapping it
 - 2026-12-26 v1.49 Vertex Tuner button on the band (#34); tapping the band again closes the layer list
 - 2026-12-26 v1.48 a band at the bottom shows the current layer and holds layer switching, drawing, selecting and settings; one toolbar button (#34)

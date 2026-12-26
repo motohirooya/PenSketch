@@ -8,7 +8,7 @@ English: [README.md](README.md)
 
 QField の 設定 → プラグイン →「URLからプラグインをインストール」に下の URL を入れ、有効にします。更新するときも同じ URL からインストールし直します。
 
-- <img src="images/pen-sketch-icon.svg" width="32" alt=""> **Pen Sketch**(バージョン 1.50)
+- <img src="images/pen-sketch-icon.svg" width="32" alt=""> **Pen Sketch**(バージョン 1.51)
 
   ```text
   https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip
@@ -24,7 +24,7 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 ペンで描いた点・線・面を、属性フォームなしでそのまま地物として保存します。値マップの種別の選択と、ペンで囲んだ範囲選択もできます。
 
-- バージョン: 1.50
+- バージョン: 1.51
 - 説明: [pen-sketch](pen-sketch/README_ja.md)
 
 ## <img src="images/vertex-tuner-icon.svg" width="28" alt=""> Vertex Tuner
