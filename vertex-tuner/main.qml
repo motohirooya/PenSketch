@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.23
+// Version: 2.24
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -74,6 +74,8 @@
 //   2026-12-25 v2.18 「変形」タブを追加(#31)。選択した地物をまとめて拡大縮小・回転する。基準は選択した地物全体の重心
 //   2026-12-25 v2.19 編集で、QField の地物の一覧のパネルの上を押しても、下に隠れた頂点をつかまない(Pen Sketch #33 と同じ)
 //   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
+//   2026-12-26 v2.24 「↶ 1つ戻る」をどのタブでも使える共通のボタンにした(スライダー・移動も1回分ずつ戻る)。
+//                    変形のリセットは外した。「ログ」は題名の右に移した。実行のログの数字を直した
 //   2026-12-26 v2.23 仮確定のあとに挿入・間引きへ移ったら、丸み 0%・間引き 0px(形を変えない値)から始める
 //   2026-12-26 v2.22 タブを移るとき、そのタブで値を動かした・変形したなら、その形を仮確定して次のタブの元にする。
 //                    保存は「実行」のときだけ(開いたときと形が変わった地物だけ)。仮確定は編集の「↶ 1つ戻る」で戻せる
@@ -134,7 +136,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.23 ---",
+            "--- Vertex Tuner v2.24 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -868,7 +870,7 @@ Item {
 
     // geoms: パネルで頂点を動かしたあとの形(動かしていなければ null)
     // movedSet: 移動モードで動かした地物の番号 { 番号: true }
-    function run(mode, roundness, n, sel, tol, minSp, geoms, movedSet) {
+    function run(mode, roundness, n, sel, tol, minSp, geoms, movedSet, before) {
         tol = tol || 0;
         minSp = minSp || 0;
         var s = sel || getSelection();
@@ -895,7 +897,7 @@ Item {
                 if (!nw) { skipped++; log("[" + i + "] unsupported type: " + String(wkt).substring(0, 40)); continue; }
                 if (target.write(i, nw)) {
                     done++;
-                    log("[" + i + "] vertices " + countVertices(wkt) + " → " + countVertices(nw));
+                    log("[" + i + "] vertices " + (before ? before[i] : countVertices(wkt)) + " → " + countVertices(nw));
                 } else { skipped++; log("[" + i + "] rewrite failed"); }
             } catch (e) { skipped++; log("[" + i + "] exception: " + e); }
         }
@@ -960,7 +962,7 @@ Item {
     property var vertexGroups: []      // buildVertexGroups の結果。各要素に px, py(プロジェクトCRS)を足す
     property var midpoints: []         // buildMidpoints の結果(追加用)
     property var origGeoms: []         // 開いたときの形(どの地物を変えたかを見る用)
-    property var editHistory: []       // 変える前の previewGeoms の写し(1つ戻る用)
+    property var editHistory: []       // 操作する前の状態の写し(1つ戻る用。takeState の結果)
     property int dragGroup: -1         // ドラッグ中の頂点
     property var dragOff: [0, 0]       // 押した位置から頂点までのずれ(画面 px)
     property var dragUnmap: null
@@ -1162,6 +1164,8 @@ Item {
         xformOffset = [0, 0];
         tabTouched = false;
         neutralTabs = ({});
+        pendingState = null;
+        lastStep = "";
         xformHit = [];
         xformDrag = null;
         previewCanvas.requestPaint();
@@ -1194,7 +1198,7 @@ Item {
     }
 
     // ---- 編集モード(v2.8 移動、v2.9 追加・削除・スナップ) ----------
-    // 頂点を変えるたびに、変える前の previewGeoms の写しを editHistory に積む(「1つ戻る」用)。
+    // 操作のたびに、その前の状態の写しを editHistory に積む(「1つ戻る」用。v2.24 で全タブ共通にした)。
     // 追加・削除で頂点の数が変わったら、まとめた頂点と中間点を作り直す
     function cloneGeoms(gs) { return JSON.parse(JSON.stringify(gs)); }
     function rebuildEditIndex() {
@@ -1203,27 +1207,73 @@ Item {
         vertexGroups = groups;
         midpoints = buildMidpoints(previewGeoms);
     }
-    function pushHistory() { editHistory = editHistory.concat([cloneGeoms(previewGeoms)]); }
+    // 状態 = 形、タブ、各タブの値。スライダー・ドラッグ・頂点の操作のどれも、1回分ずつ戻せる
+    function takeState() {
+        return {
+            geoms: cloneGeoms(previewGeoms), mode: toolMode, touched: tabTouched, neutral: neutralTabs,
+            round: roundSlider.value, space: spaceSlider.value, div: divSlider.value, thin: thinSlider.value,
+            scale: scaleSlider.value, rot: rotSlider.value, offset: xformOffset.slice()
+        };
+    }
+    function pushHistory() { pendingState = null; lastStep = ""; editHistory = editHistory.concat([takeState()]); }
     function popHistory() {
         var last = editHistory[editHistory.length - 1];
         editHistory = editHistory.slice(0, editHistory.length - 1);
         return last;
     }
+    // スライダーとまとめて移動は、始めたときに beginOp で状態を控え、値が本当に変わったときに積む
+    // (触っただけでは増やさない)。stepKey は −/+ のボタンの印。続けて押した分は1回と数える
+    property var pendingState: null
+    property string lastStep: ""
+    property double lastStepAt: 0
+    function beginOp(stepKey) {
+        if (!previewOn) return;
+        var now = Date.now(), key = stepKey || "";
+        var same = key !== "" && key === lastStep && now - lastStepAt < 1000;
+        lastStepAt = now;
+        if (same) { pendingState = null; return; }
+        lastStep = "";
+        pendingState = takeState();
+        pendingState.stepKey = key;
+    }
+    function opChanged() {
+        if (!pendingState) return;
+        var st = pendingState;
+        pendingState = null;
+        lastStep = st.stepKey || "";
+        editHistory = editHistory.concat([st]);
+    }
+    // 1つ戻る。別のタブでした操作なら、そのタブに移って戻す
     function undoEdit() {
-        if (editHistory.length === 0) return;
-        previewGeoms = popHistory();
+        if (editHistory.length === 0 || dragGroup >= 0 || xformDrag) return;
+        var st = popHistory();
+        pendingState = null;
+        lastStep = "";
+        paramsLoading = true;
+        roundSlider.value = st.round; spaceSlider.value = st.space; divSlider.value = st.div;
+        thinSlider.value = st.thin; scaleSlider.value = st.scale; rotSlider.value = st.rot;
+        paramsLoading = false;
+        previewGeoms = st.geoms;
+        xformOffset = st.offset;
+        neutralTabs = st.neutral;
+        tabTouched = st.touched;
+        toolMode = st.mode;
         rebuildEditIndex();
-        try { xformCenter = geomsCentroid(previewGeoms, function (q) { return toProjectPt(q[0], q[1]); }); } catch (e) {}
-        log("Undo (" + editHistory.length + " left)");
+        updateXformCenter();
+        log("Undo -> tab " + toolMode + " (" + editHistory.length + " left)");
         updatePreview();
+    }
+    function updateXformCenter() {
+        try { xformCenter = geomsCentroid(previewGeoms, function (q) { return toProjectPt(q[0], q[1]); }); }
+        catch (e) { xformCenter = null; log("Centroid failed: " + e); }
     }
     // ---- タブを移るときの仮確定(v2.22) ----------------------------
     // タブで値を動かした・編集したときだけ、タブを移るときにその形を previewGeoms(次のタブの元)にする。
-    // 何も触らずに移ったときは仮確定しない。仮確定も「↶ 1つ戻る」で戻せる。保存は「実行」のときだけ
+    // 何も触らずに移ったときは仮確定しない。保存は「実行」のときだけ
     property bool tabTouched: false     // 今のタブで値を動かしたか
     property bool paramsLoading: false  // スライダーをプログラムで変えている間(触った扱いにしない)
     property var neutralTabs: ({})      // 仮確定して値を「変えない」に戻したタブ(実行のとき設定に保存しない)
-    function markTouched() { if (!paramsLoading) tabTouched = true; }
+    function markTouched() { if (paramsLoading) return; opChanged(); tabTouched = true; }
     // 今のタブの値を previewGeoms にかけた形(プレビュー・仮確定・実行で同じもの)
     function tabResultGeoms() {
         if (toolMode === "xform") return xformedGeoms();
@@ -1260,8 +1310,7 @@ Item {
         if (ng.map(buildWkt).join("|") === before) { log("Tab " + m + ": no shape change, not committed"); return; }
         if (m === "insert") { setVal("roundness", Math.round(roundSlider.value)); setVal("divisions", Math.round(divSlider.value)); setVal("minSpacePx", Math.round(spaceSlider.value)); }
         if (m === "thin") setVal("thinPx", thinPxOf(thinSlider.value));
-        pushHistory();
-        previewGeoms = JSON.parse(JSON.stringify(ng));
+        previewGeoms = JSON.parse(JSON.stringify(ng));   // 履歴は操作のときに積んである(仮確定では見た目が変わらない)
         // 戻ってきたときに同じ変更を重ねてかけないよう、値を「変えない」にする
         neutralizeTab(m);
         try { rebuildEditIndex(); } catch (e) { log("Rebuild after commit failed: " + e); }
@@ -1272,12 +1321,13 @@ Item {
         commitTab();
         // 仮確定や頂点の編集のあとは、まだ使っていないタブも「変えない」値から始める(v2.23)。
         // 覚えている値のままだと、移っただけで形が変わって見えた
-        if (editHistory.length > 0 && (m === "insert" || m === "thin")) neutralizeTab(m);
+        if ((m === "insert" || m === "thin") && changedFeatures()) neutralizeTab(m);
+        pendingState = null;
+        lastStep = "";
         toolMode = m;
         tabTouched = false;
         if (m === "xform") {
-            // 仮確定や編集で形が変わっているので、重心を取り直す
-            try { xformCenter = geomsCentroid(previewGeoms, function (q) { return toProjectPt(q[0], q[1]); }); } catch (e) { xformCenter = null; }
+            updateXformCenter();   // 仮確定や編集で形が変わっているので、重心を取り直す
         }
         updatePreview();
     }
@@ -1316,13 +1366,17 @@ Item {
     function xformDragStart(press) {
         try {
             var un = screenUnmapper(mapCanvas.width, mapCanvas.height);
+            beginOp();
             xformDrag = { unmap: un, start: un(press.x, press.y), off0: xformOffset.slice() };
         } catch (e) { xformDrag = null; log("Move start exception: " + e); }
     }
     function xformDragMove(pos) {
         if (!xformDrag) return;
         var p = xformDrag.unmap(pos.x, pos.y);
-        xformOffset = [xformDrag.off0[0] + p[0] - xformDrag.start[0], xformDrag.off0[1] + p[1] - xformDrag.start[1]];
+        var o = [xformDrag.off0[0] + p[0] - xformDrag.start[0], xformDrag.off0[1] + p[1] - xformDrag.start[1]];
+        if (o[0] === xformOffset[0] && o[1] === xformOffset[1]) return;
+        opChanged();
+        xformOffset = o;
         updatePreview();
     }
     function xformDragEnd() {
@@ -1846,7 +1900,8 @@ Item {
             r = Math.max(0, Math.min(1, r));
             value = Math.round((from + r * (to - from)) / stepSize) * stepSize;
         }
-        function step(dir) { value = Math.max(from, Math.min(to, value + dir * stepSize)); }
+        property bool dragging: false
+        function step(dir) { plugin.beginOp("step" + bs.toString() + dir); value = Math.max(from, Math.min(to, value + dir * stepSize)); }
         Rectangle {
             x: bs.knob; width: bs.width - 2 * bs.knob
             anchors.verticalCenter: parent.verticalCenter
@@ -1866,14 +1921,19 @@ Item {
         TapHandler {
             acceptedDevices: PointerDevice.AllDevices
             grabPermissions: PointerHandler.CanTakeOverFromAnything
-            onTapped: function (ev) { bs.setFromX(ev.position.x); }
+            onTapped: function (ev) { plugin.beginOp(); bs.setFromX(ev.position.x); }
         }
         DragHandler {
             target: null
             dragThreshold: 0
             acceptedDevices: PointerDevice.AllDevices
             grabPermissions: PointerHandler.CanTakeOverFromAnything
-            onCentroidChanged: { if (active) bs.setFromX(centroid.position.x); }
+            onActiveChanged: { if (!active) bs.dragging = false; }
+            onCentroidChanged: {
+                if (!active) return;
+                if (!bs.dragging) { bs.dragging = true; plugin.beginOp(); }   // なぞり始めから離すまでで1回(1つ戻る用)
+                bs.setFromX(centroid.position.x);
+            }
         }
     }
 
@@ -1909,10 +1969,15 @@ Item {
         ColumnLayout {
             width: settingsPanel.availableWidth
             spacing: 6
-            Label {
-                text: tl("頂点調整 v2.23", "Vertex Tuner v2.23") +
-                      (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
-                font.bold: true
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: tl("頂点調整 v2.24", "Vertex Tuner v2.24") +
+                          (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                PenButton { text: tl("ログ", "Log"); fontSize: 13; implicitHeight: 32; onClicked: logDialog.open() }
             }
             // モードの切り替え。選んだモードの項目だけを出す。
             // 中の「移動・追加・削除」などのボタンと見分けやすいよう、文字だけのタブにした(v2.9、比較画像の案 A)
@@ -2023,12 +2088,6 @@ Item {
                             font.pixelSize: 12; opacity: 0.7
                             Layout.fillWidth: true; wrapMode: Text.WordWrap
                         }
-                        PenButton {
-                            text: tl("↶ 1つ戻る", "↶ Undo")
-                            enabled: plugin.editHistory.length > 0
-                            opacity: enabled ? 1 : 0.4
-                            onClicked: plugin.undoEdit()
-                        }
                     }
                     Item { Layout.fillHeight: true }
                 }
@@ -2067,19 +2126,19 @@ Item {
                             font.pixelSize: 12; opacity: 0.7
                             Layout.fillWidth: true; wrapMode: Text.WordWrap
                         }
-                        PenButton {
-                            text: tl("リセット", "Reset")
-                            enabled: !(Math.round(scaleSlider.value) === 100 && Math.round(rotSlider.value) === 0 && !(plugin.xformOffset[0] !== 0 || plugin.xformOffset[1] !== 0))
-                            opacity: enabled ? 1 : 0.4
-                            onClicked: { scaleSlider.value = 100; rotSlider.value = 0; plugin.xformOffset = [0, 0]; plugin.updatePreview(); }
-                        }
                     }
                     Item { Layout.fillHeight: true }
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
-                PenButton { text: tl("ログ", "Log"); onClicked: logDialog.open() }
+                // どのタブの操作も1回分ずつ戻す(v2.24。前は編集だけで、変形はリセットだった)
+                PenButton {
+                    text: tl("↶ 1つ戻る", "↶ Undo")
+                    enabled: plugin.editHistory.length > 0
+                    opacity: enabled ? 1 : 0.4
+                    onClicked: plugin.undoEdit()
+                }
                 Item { Layout.fillWidth: true }
                 PenButton { text: tl("キャンセル", "Cancel"); onClicked: settingsPanel.close() }
                 PenButton {
@@ -2105,10 +2164,14 @@ Item {
                             return;
                         }
                         if (mode === "xform") plugin.log("Transform: scale=" + Math.round(scaleSlider.value) + "% rotate=" + plugin.xformAngle() + "deg move=" + plugin.xformOffset.map(plugin.fmtNum).join(","));
-                        plugin.log("Commits before run: " + plugin.editHistory.length);
+                        plugin.log("Operations before run: " + plugin.editHistory.length);
                         geoms = JSON.parse(JSON.stringify(geoms));   // 閉じると previewGeoms が空になるので写しておく
+                        // ログ用(閉じる前に取る): 今のタブの値と、開いたときの頂点の数
+                        var tol = mode === "thin" ? plugin.thinTolerance() : 0;
+                        var minSp = mode === "insert" ? plugin.pxToMap(Math.round(spaceSlider.value)) : 0;
+                        var before = plugin.origGeoms.map(function (g) { return g ? countVertices(buildWkt(g)) : 0; });
                         settingsPanel.close();
-                        run(mode, Math.round(roundSlider.value), Math.round(divSlider.value), sel, 0, 0, geoms, movedSet);
+                        run(mode, Math.round(roundSlider.value), Math.round(divSlider.value), sel, tol, minSp, geoms, movedSet, before);
                     }
                 }
             }
@@ -2175,6 +2238,6 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.23 loaded");
+        log("Vertex Tuner v2.24 loaded");
     }
 }
