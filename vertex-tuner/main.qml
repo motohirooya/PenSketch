@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.21
+// Version: 2.22
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -74,6 +74,8 @@
 //   2026-12-25 v2.18 「変形」タブを追加(#31)。選択した地物をまとめて拡大縮小・回転する。基準は選択した地物全体の重心
 //   2026-12-25 v2.19 編集で、QField の地物の一覧のパネルの上を押しても、下に隠れた頂点をつかまない(Pen Sketch #33 と同じ)
 //   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
+//   2026-12-26 v2.22 タブを移るとき、そのタブで値を動かした・変形したなら、その形を仮確定して次のタブの元にする。
+//                    保存は「実行」のときだけ(開いたときと形が変わった地物だけ)。仮確定は編集の「↶ 1つ戻る」で戻せる
 //   2026-12-26 v2.21 パネルの開閉を Pen Sketch に知らせる(Pen Sketch v1.49 以降は、開いている間はレイヤ名の帯を隠す)
 //   2026-12-17 v2.14 マークアップを書き換えたあと、古い形の選択(残像)を消し、新しい形で選び直す(デバッグ版 v2.14〜v2.14.1 で実機確認)
 //   2026-12-17 v2.13 間引きの幅を 1px 以下は 0.2px 刻みにした(0, 0.2, 0.4 … 1, 2, 3 … 20)
@@ -131,7 +133,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.21 (debug) ---",
+            "--- Vertex Tuner v2.22 (debug) ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -885,8 +887,8 @@ Item {
                 var wkt = geoms && geoms[i] ? buildWkt(geoms[i]) : target.read(i);
                 if (wkt === null) { skipped++; log("[" + i + "] shape not found"); continue; }
                 var nw;
-                if (mode === "move" || mode === "xform") {
-                    if (!movedSet || !movedSet[i]) continue;   // 動かしていない地物は書き換えない
+                if (movedSet) {   // 形はパネルで作った最終の形(v2.22: どのタブでも)
+                    if (!movedSet[i]) continue;   // 動かしていない地物は書き換えない
                     nw = wkt;
                 } else nw = processWkt(wkt, mode, roundness / 100, n, tol, minSp);
                 if (!nw) { skipped++; log("[" + i + "] unsupported type: " + String(wkt).substring(0, 40)); continue; }
@@ -1071,10 +1073,7 @@ Item {
             previewCanvas.requestPaint();
             return;
         }
-        previewGeoms.forEach(function (g) {
-            var ng = move ? g : thin ? thinGeom(g, tol) : smoothGeom(g, r, n, minSp);
-            if (ng) cp = cp.concat(pathsOfGeom(ng));
-        });
+        tabResultGeoms().forEach(function (g) { if (g) cp = cp.concat(pathsOfGeom(g)); });
         // 点はどちらのモードでも、変更後の頂点(v1.8)。線と同じ点列を使う
         curvePaths = toProject(cp);
         keptPaths = curvePaths;
@@ -1160,6 +1159,8 @@ Item {
         snapLayerCache = null;
         xformCenter = null;
         xformOffset = [0, 0];
+        tabTouched = false;
+        neutralTabs = ({});
         xformHit = [];
         xformDrag = null;
         previewCanvas.requestPaint();
@@ -1211,14 +1212,69 @@ Item {
         if (editHistory.length === 0) return;
         previewGeoms = popHistory();
         rebuildEditIndex();
+        try { xformCenter = geomsCentroid(previewGeoms, function (q) { return toProjectPt(q[0], q[1]); }); } catch (e) {}
         log("Undo (" + editHistory.length + " left)");
         updatePreview();
     }
+    // ---- タブを移るときの仮確定(v2.22) ----------------------------
+    // タブで値を動かした・編集したときだけ、タブを移るときにその形を previewGeoms(次のタブの元)にする。
+    // 何も触らずに移ったときは仮確定しない。仮確定も「↶ 1つ戻る」で戻せる。保存は「実行」のときだけ
+    property bool tabTouched: false     // 今のタブで値を動かしたか
+    property bool paramsLoading: false  // スライダーをプログラムで変えている間(触った扱いにしない)
+    property var neutralTabs: ({})      // 仮確定して値を「変えない」に戻したタブ(実行のとき設定に保存しない)
+    function markTouched() { if (!paramsLoading) tabTouched = true; }
+    // 今のタブの値を previewGeoms にかけた形(プレビュー・仮確定・実行で同じもの)
+    function tabResultGeoms() {
+        if (toolMode === "xform") return xformedGeoms();
+        if (toolMode === "move") return previewGeoms;
+        var thin = toolMode === "thin";
+        var tol = thin ? thinTolerance() : 0;
+        var r = Math.round(roundSlider.value) / 100, n = Math.round(divSlider.value);
+        var minSp = thin ? 0 : pxToMap(Math.round(spaceSlider.value));
+        return previewGeoms.map(function (g) {
+            var ng = thin ? thinGeom(g, tol) : smoothGeom(g, r, n, minSp);
+            return ng || g;   // ポイントなど対象外の形はそのまま
+        });
+    }
+    function commitTab() {
+        var m = toolMode, changed = false;
+        if (m === "xform") changed = !xformIdle();
+        else if (m === "insert" || m === "thin") changed = tabTouched;
+        if (!changed) return;
+        var ng = tabResultGeoms();
+        var before = previewGeoms.map(buildWkt).join("|");
+        if (ng.map(buildWkt).join("|") === before) { log("Tab " + m + ": no shape change, not committed"); return; }
+        if (m === "insert") { setVal("roundness", Math.round(roundSlider.value)); setVal("divisions", Math.round(divSlider.value)); setVal("minSpacePx", Math.round(spaceSlider.value)); }
+        if (m === "thin") setVal("thinPx", thinPxOf(thinSlider.value));
+        pushHistory();
+        previewGeoms = JSON.parse(JSON.stringify(ng));
+        // 戻ってきたときに同じ変更を重ねてかけないよう、値を「変えない」にする
+        paramsLoading = true;
+        if (m === "insert") roundSlider.value = 0;
+        if (m === "thin") thinSlider.value = 0;
+        if (m === "xform") { scaleSlider.value = 100; rotSlider.value = 0; xformOffset = [0, 0]; }
+        paramsLoading = false;
+        if (m !== "xform") { var nt = {}; for (var k in neutralTabs) nt[k] = neutralTabs[k]; nt[m] = true; neutralTabs = nt; }
+        try { rebuildEditIndex(); } catch (e) { log("Rebuild after commit failed: " + e); }
+        log("Tab " + m + " committed (history " + editHistory.length + ")");
+    }
+    function switchMode(m) {
+        if (m === toolMode) return;
+        commitTab();
+        toolMode = m;
+        tabTouched = false;
+        if (m === "xform") {
+            // 仮確定や編集で形が変わっているので、重心を取り直す
+            try { xformCenter = geomsCentroid(previewGeoms, function (q) { return toProjectPt(q[0], q[1]); }); } catch (e) { xformCenter = null; }
+        }
+        updatePreview();
+    }
     // 開いたときと形が変わった地物の番号 { 番号: true }
-    function changedFeatures() {
+    function changedFeatures(gs) {
+        gs = gs || previewGeoms;
         var set = {}, n = 0;
-        for (var i = 0; i < previewGeoms.length; i++) {
-            if (previewGeoms[i] && origGeoms[i] && buildWkt(previewGeoms[i]) !== buildWkt(origGeoms[i])) { set[i] = true; n++; }
+        for (var i = 0; i < gs.length; i++) {
+            if (gs[i] && origGeoms[i] && buildWkt(gs[i]) !== buildWkt(origGeoms[i])) { set[i] = true; n++; }
         }
         return n > 0 ? set : null;
     }
@@ -1821,6 +1877,7 @@ Item {
         y: mainWindow.height - height - 16
         padding: 12
         onAboutToShow: {
+            plugin.paramsLoading = true;
             roundSlider.value = getVal("roundness", 150);
             thinSlider.value = thinIndexOf(getVal("thinPx", 3));
             spaceSlider.value = getVal("minSpacePx", 0);
@@ -1832,6 +1889,8 @@ Item {
             var et = getVal("editTool", 0);
             plugin.editTool = et === 1 ? "add" : et === 2 ? "delete" : "move";
             plugin.snapMode = Math.max(0, Math.min(2, getVal("snap", 0)));
+            plugin.paramsLoading = false;
+            plugin.tabTouched = false;
         }
         onOpened: { if (!startPreview()) close(); else { dimSelection(); turnOffPenSketch(); tellPenSketch(true); } }
         onClosed: { restoreSelection(); stopPreview(); tellPenSketch(false); }
@@ -1839,7 +1898,7 @@ Item {
             width: settingsPanel.availableWidth
             spacing: 6
             Label {
-                text: tl("頂点調整 v2.21", "Vertex Tuner v2.21") +
+                text: tl("頂点調整 v2.22", "Vertex Tuner v2.22") +
                       (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                 font.bold: true
             }
@@ -1852,10 +1911,10 @@ Item {
                 RowLayout {
                     anchors.fill: parent
                     spacing: 0
-                    ModeTab { enabled: !plugin.pointSel; text: tl("挿入", "Insert"); selected: plugin.toolMode === "insert"; onClicked: { plugin.toolMode = "insert"; plugin.updatePreview(); } }
-                    ModeTab { enabled: !plugin.pointSel; text: tl("間引き", "Thin"); selected: plugin.toolMode === "thin"; onClicked: { plugin.toolMode = "thin"; plugin.updatePreview(); } }
-                    ModeTab { text: tl("編集", "Edit"); selected: plugin.toolMode === "move"; onClicked: { plugin.toolMode = "move"; plugin.updatePreview(); } }
-                    ModeTab { text: tl("変形", "Transform"); selected: plugin.toolMode === "xform"; onClicked: { plugin.toolMode = "xform"; plugin.updatePreview(); } }
+                    ModeTab { enabled: !plugin.pointSel; text: tl("挿入", "Insert"); selected: plugin.toolMode === "insert"; onClicked: plugin.switchMode("insert") }
+                    ModeTab { enabled: !plugin.pointSel; text: tl("間引き", "Thin"); selected: plugin.toolMode === "thin"; onClicked: plugin.switchMode("thin") }
+                    ModeTab { text: tl("編集", "Edit"); selected: plugin.toolMode === "move"; onClicked: plugin.switchMode("move") }
+                    ModeTab { text: tl("変形", "Transform"); selected: plugin.toolMode === "xform"; onClicked: plugin.switchMode("xform") }
                 }
             }
             // モードごとの項目。StackLayout は高い方に合わせるので、切り替えてもパネルの大きさが変わらない(v2.5)
@@ -1872,7 +1931,7 @@ Item {
                             id: roundSlider
                             Layout.fillWidth: true
                             from: 0; to: 200; stepSize: 10; value: 150
-                            onValueChanged: plugin.updatePreview()
+                            onValueChanged: { plugin.markTouched(); plugin.updatePreview(); }
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: roundSlider.step(1) }
                     }
@@ -1885,7 +1944,7 @@ Item {
                             id: spaceSlider
                             Layout.fillWidth: true
                             from: 0; to: 40; stepSize: 2; value: 0
-                            onValueChanged: plugin.updatePreview()
+                            onValueChanged: { plugin.markTouched(); plugin.updatePreview(); }
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: spaceSlider.step(1) }
                     }
@@ -1898,7 +1957,7 @@ Item {
                             id: divSlider
                             Layout.fillWidth: true
                             from: 2; to: 32; stepSize: 1; value: 8
-                            onValueChanged: plugin.updatePreview()
+                            onValueChanged: { plugin.markTouched(); plugin.updatePreview(); }
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: divSlider.step(1) }
                     }
@@ -1913,7 +1972,7 @@ Item {
                             id: thinSlider
                             Layout.fillWidth: true
                             from: 0; to: 24; stepSize: 1; value: 7   // 目盛りの番号(thinPxOf で px に直す、v2.13)
-                            onValueChanged: plugin.updatePreview()
+                            onValueChanged: { plugin.markTouched(); plugin.updatePreview(); }
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: thinSlider.step(1) }
                     }
@@ -1972,7 +2031,7 @@ Item {
                             id: scaleSlider
                             Layout.fillWidth: true
                             from: 10; to: 300; stepSize: 1; value: 100
-                            onValueChanged: plugin.updatePreview()
+                            onValueChanged: { plugin.markTouched(); plugin.updatePreview(); }
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: scaleSlider.step(1) }
                     }
@@ -1984,7 +2043,7 @@ Item {
                             id: rotSlider
                             Layout.fillWidth: true
                             from: -180; to: 180; stepSize: 1; value: 0
-                            onValueChanged: plugin.updatePreview()
+                            onValueChanged: { plugin.markTouched(); plugin.updatePreview(); }
                         }
                         PenButton { text: "+"; flat: true; fontSize: 22; onClicked: rotSlider.step(1) }
                     }
@@ -2015,37 +2074,29 @@ Item {
                     text: tl("実行", "Run")
                     highlighted: true
                     onClicked: {
-                        setVal("roundness", Math.round(roundSlider.value));
-                        setVal("divisions", Math.round(divSlider.value));
-                        setVal("thinPx", plugin.thinPxOf(thinSlider.value));
-                        // ポイントで「編集」に固定したときは、ライン・ポリゴン用に覚えたモードを変えない
-                        if (!plugin.pointSel) setVal("mode", plugin.toolMode === "thin" ? 1 : plugin.toolMode === "move" ? 2 : plugin.toolMode === "xform" ? 3 : 0);
-                        var sel = plugin.previewSel;
                         var mode = plugin.toolMode;
-                        if (mode === "xform") {
-                            if (plugin.xformIdle() || !plugin.xformCenter) {
-                                mainWindow.displayToast(tl("移動・拡大・回転していません", "Not moved, scaled or rotated"));
-                                return;
-                            }
-                            var xg = plugin.xformedGeoms(), all = {};
-                            for (var xi = 0; xi < xg.length; xi++) all[xi] = true;
-                            plugin.log("Transform: scale=" + Math.round(scaleSlider.value) + "% rotate=" + plugin.xformAngle() + "deg move=" + plugin.xformOffset.map(plugin.fmtNum).join(","));
-                            settingsPanel.close();
-                            run("xform", 0, 0, sel, 0, 0, xg, all);
+                        // 値は、仮確定で「変えない」に戻したタブでなければ覚える
+                        if (mode === "insert" && !(plugin.neutralTabs.insert && !plugin.tabTouched)) {
+                            setVal("roundness", Math.round(roundSlider.value));
+                            setVal("divisions", Math.round(divSlider.value));
+                            setVal("minSpacePx", Math.round(spaceSlider.value));
+                        }
+                        if (mode === "thin" && !(plugin.neutralTabs.thin && !plugin.tabTouched)) setVal("thinPx", plugin.thinPxOf(thinSlider.value));
+                        // ポイントで「編集」に固定したときは、ライン・ポリゴン用に覚えたモードを変えない
+                        if (!plugin.pointSel) setVal("mode", mode === "thin" ? 1 : mode === "move" ? 2 : mode === "xform" ? 3 : 0);
+                        var sel = plugin.previewSel;
+                        // 仮確定した形に今のタブの値をかけたものが最終の形(v2.22)。開いたときと変わった地物だけ保存する
+                        var geoms = plugin.tabResultGeoms();
+                        var movedSet = plugin.changedFeatures(geoms);
+                        if (!movedSet) {
+                            mainWindow.displayToast(tl("形を変更していません", "Nothing has been changed"));
                             return;
                         }
-                        var movedSet = plugin.changedFeatures();
-                        if (mode === "move" && !movedSet) {
-                            mainWindow.displayToast(tl("頂点を変更していません", "No vertex has been changed"));
-                            return;
-                        }
-                        // 閉じると previewGeoms が空になるので先に取っておく
-                        var geoms = movedSet ? plugin.previewGeoms : null;
-                        setVal("minSpacePx", Math.round(spaceSlider.value));
-                        var tol = mode === "thin" ? plugin.thinTolerance() : 0;
-                        var minSp = mode === "thin" ? 0 : plugin.pxToMap(Math.round(spaceSlider.value));
+                        if (mode === "xform") plugin.log("Transform: scale=" + Math.round(scaleSlider.value) + "% rotate=" + plugin.xformAngle() + "deg move=" + plugin.xformOffset.map(plugin.fmtNum).join(","));
+                        plugin.log("Commits before run: " + plugin.editHistory.length);
+                        geoms = JSON.parse(JSON.stringify(geoms));   // 閉じると previewGeoms が空になるので写しておく
                         settingsPanel.close();
-                        run(mode, Math.round(roundSlider.value), Math.round(divSlider.value), sel, tol, minSp, geoms, movedSet);
+                        run(mode, Math.round(roundSlider.value), Math.round(divSlider.value), sel, 0, 0, geoms, movedSet);
                     }
                 }
             }
@@ -2132,7 +2183,7 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.21 (debug) loaded");
+        log("Vertex Tuner v2.22 (debug) loaded");
         logPluginState();
     }
 }
