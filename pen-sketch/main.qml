@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.50
+// Version: 1.51
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -38,6 +38,7 @@
 //   - 出力先と種別の設定はプロジェクトごと・レイヤごとに記憶する(QtCore の Settings)
 //
 // 履歴(主なもの。全部の履歴は README.md):
+//   2026-12-26 v1.51 帯を画面の一番下に置き、QField の縮尺を帯の上に動かす(QField の編集モードと同じ並び)
 //   2026-12-26 v1.50 地図を回転すると出る QField の方位のボタンが帯に重なったので、帯が出ている間は帯の上に動かす
 //   2026-12-26 v1.49 帯に Vertex Tuner のボタンを出す(入っているときだけ。Vertex Tuner v2.21 以降なら、パネルが開いている間は帯を隠す)。
 //                    レイヤの一覧が開いているとき、帯をもう一度押すと閉じる。帯をペンで押すと範囲選択の結果が消えるのを直した
@@ -204,7 +205,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.50 ---",
+      "--- Pen Sketch v1.51 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -2013,9 +2014,9 @@ Item {
     visible: plugin.showPalette
     // iPhone 横向きでノッチと重ならないよう、QField の安全領域の左の余白(mainWindow.sceneLeftMargin)だけ右へずらす(v1.28)
     x: 8 + plugin.leftSafeMargin
-    // 上は QField のメニューボタンの下から、下は帯の上まで(v1.48)。方位のボタンが帯の上にあるときは、その上まで(v1.50)。収まる中では画面の中央に置く
+    // 上は QField のメニューボタンの下から、下は帯の上まで(v1.48)。縮尺と方位のボタンが帯の上にあるときは、その上まで(v1.50、v1.51)。収まる中では画面の中央に置く
     property real areaTop: plugin.topSafeMargin + 62
-    property real areaBottom: bar.visible ? bar.y - 8 - (plugin.compassLifted && plugin.qfCompass.visible ? plugin.qfCompass.height + 4 : 0) : (parent ? parent.height - 80 : 600)
+    property real areaBottom: bar.visible ? Math.min(bar.y, plugin.liftedTop > 0 ? bar.mapBottom - plugin.liftedTop : bar.y) - 8 : (parent ? parent.height - 80 : 600)
     y: Math.max(areaTop, Math.min((parent ? parent.height : 600) / 2 - height / 2, areaBottom - height))
     width: plugin.iconOnly ? 52 : (plugin.iconAndText ? 128 : 100)
     height: Math.max(0, Math.min(paletteColumn.implicitHeight + 12, areaBottom - areaTop))
@@ -2168,27 +2169,52 @@ Item {
   property var qfForm: null       // 地物の一覧(featureForm)
   property var qfLocation: null   // 現在地ボタン(locationToolbar)
   property var qfCompass: null    // 方位のボタン(compassButton)。地図を回転したときだけ出る
-  // 帯が方位のボタンの場所に出ているか(v1.50)。縦持ちで地物の一覧が出ると帯だけ上に移るので、そのときは動かさない
-  readonly property bool compassLifted: !!qfCompass && bar.visible && !bar.formBelow
-  // QField は方位のボタンを左下(下から 54)に固定している。帯が出ている間だけ帯の上に動かし、帯が消えたら元の値に戻す
+  property var qfScale: null      // 縮尺(QfScaleBar)
+  // 帯が QField の縮尺と方位の場所に出ているか(v1.50)。縦持ちで地物の一覧が出ると帯だけ上に移るので、そのときは動かさない
+  readonly property bool qfLifted: bar.visible && !bar.formBelow
+  // QField は縮尺を下から 10、方位のボタンを下から 54 に固定している。帯が出ている間だけ両方を帯の上に動かし、
+  // 帯が消えたら元の値に戻す(方位は v1.50、縮尺は v1.51)
+  readonly property real liftedMargin: bar.mapBottom - bar.y + 4
+  readonly property bool scaleLifted: qfLifted && !!qfScale && qfScale.visible
+  readonly property real compassMargin: liftedMargin + (scaleLifted ? 44 : 0)
+  // 帯の上に動かしたものの上端(下からの高さ)。種別の一覧をその上に収める
+  readonly property real liftedTop: qfLifted && qfCompass && qfCompass.visible ? compassMargin + qfCompass.height
+                                    : scaleLifted ? liftedMargin + qfScale.height : 0
+  Binding {
+    target: plugin.qfScale ? plugin.qfScale.anchors : null
+    property: "bottomMargin"
+    value: plugin.liftedMargin
+    when: plugin.qfLifted && !!plugin.qfScale
+    restoreMode: Binding.RestoreBindingOrValue
+  }
   Binding {
     target: plugin.qfCompass ? plugin.qfCompass.anchors : null
     property: "bottomMargin"
-    value: bar.mapBottom - bar.y + 4
-    when: plugin.compassLifted
+    value: plugin.compassMargin
+    when: plugin.qfLifted && !!plugin.qfCompass
     restoreMode: Binding.RestoreBindingOrValue
+  }
+  // 縮尺には objectName が無いので、方位のボタンと同じ入れ物の中から、縮尺だけが持つプロパティで探す
+  function findScaleBar() {
+    try {
+      var kids = qfCompass && qfCompass.parent ? qfCompass.parent.children : [];
+      for (var i = 0; i < kids.length; i++)
+        if (kids[i].lineWidth !== undefined && kids[i].mapSettings !== undefined) return kids[i];
+    } catch (e) { log("Looking for the scale bar failed: " + e); }
+    return null;
   }
   function findQfItems() {
     try { if (!qfForm) qfForm = iface.findItemByObjectName("featureForm"); } catch (e) {}
     try { if (!qfLocation) qfLocation = iface.findItemByObjectName("locationToolbar"); } catch (e1) {}
     try { if (!qfCompass) qfCompass = iface.findItemByObjectName("compassButton"); } catch (e2) {}
-    if (!qfCompass) log("Compass button not found");
+    if (!qfScale) qfScale = findScaleBar();
+    if (!qfCompass || !qfScale) log("Band: compassButton=" + (qfCompass ? "found" : "none") + " scale bar=" + (qfScale ? "found" : "none"));
     if (!qfForm || !qfLocation) log("Band: featureForm=" + (qfForm ? "found" : "none") + " locationToolbar=" + (qfLocation ? "found" : "none"));
   }
 
   // ---- レイヤ名の帯(#34、v1.48) ----
-  // 種別の一覧と同じく地図の入れ物の子にする。QField のボタンと縮尺は動かせないので、
-  // 縮尺の上、現在地ボタンの左に置く。地物の一覧が出ている間は、横持ちなら残りの幅に縮め、縦持ちなら一覧の上に移す
+  // 種別の一覧と同じく地図の入れ物の子にする。現在地ボタンの左、画面の一番下に置き、
+  // QField の縮尺と方位のボタンは帯の上に動かす(v1.51。縮尺が見つからなければ、今までどおり縮尺の上に置く)。地物の一覧が出ている間は、横持ちなら残りの幅に縮め、縦持ちなら一覧の上に移す
   // 帯のボタンのペンのタップ。QField のボタンはペンに反応しないので、受けて同じ動作にする(v1.13)
   component PenTap: TapHandler {
     enabled: !layerPopup.visible   // 一覧が開いている間は、一覧の側(bandCatcher)で受ける
@@ -2211,8 +2237,9 @@ Item {
     readonly property real mapBottom: plugin.qfLocation && plugin.qfLocation.parent ? plugin.qfLocation.parent.height : ph - plugin.bottomSafeMargin
     readonly property real rightLimit: formSide ? pw - plugin.qfForm.width - 6
                                       : pw - plugin.rightSafeMargin - (formBelow ? 8 : 60)
+    readonly property real bottomGap: plugin.qfScale ? 4 : 46   // 4 は現在地ボタンの下の余白と同じ
     x: 8 + plugin.leftSafeMargin
-    y: (formBelow ? Math.min(ph - plugin.qfForm.height - 6, mapBottom - 46) : mapBottom - 46) - height
+    y: (formBelow ? Math.min(ph - plugin.qfForm.height - 6, mapBottom - bottomGap) : mapBottom - bottomGap) - height
     width: Math.max(0, Math.min(rightLimit - x, 560))
     height: 52
     // 地物の一覧が画面いっぱいのときは出さない
@@ -2656,7 +2683,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.50)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.51)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2803,7 +2830,7 @@ Item {
   Component.onCompleted: {
     iface.addItemToPluginsToolbar(menuButton);
     attachStateMachine();
-    log("Pen Sketch v1.50 loaded");
+    log("Pen Sketch v1.51 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();
