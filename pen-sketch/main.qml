@@ -2,7 +2,7 @@
 // 名称: Pen Sketch
 // Author: motohirooya
 // License: MIT
-// Version: 1.48
+// Version: 1.48.1
 // 対象: QField (iOS App Store 版 / iPad + Apple Pencil 互換ペン、iPhone で確認)
 //
 // 概要:
@@ -201,7 +201,7 @@ Item {
     function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
     var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
     return [
-      "--- Pen Sketch v1.48 ---",
+      "--- Pen Sketch v1.48.1 ---",
       "OS: " + g(function() { return Qt.platform.os; }),
       "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
       "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -755,6 +755,7 @@ Item {
   }
   // 一覧で選んだとき。範囲選択中なら、そのレイヤを対象にして範囲選択を続ける。それ以外は描く
   function pickLayer(e) {
+    if (!layerPopup.opened) return;   // 1回のタップが2回届くことがあった(v1.48 の実機ログ)。閉じ始めたら受けない
     layerPopup.close();
     var sel = mode === "select";
     chooseLayer(e.kind, e.name);
@@ -2340,6 +2341,11 @@ Item {
       y = Qt.binding(function() { return q.y - 4 - layerPopup.height; });
     }
     onAboutToShow: place()
+    // 今のレイヤが見える位置から始める(横持ちの iPhone では全部は入らない)
+    onOpened: {
+      for (var i = 0; i < entries.length; i++)
+        if (entries[i].name === plugin.barName && entries[i].kind === plugin.barKind) { layerView.positionViewAtIndex(i, ListView.Contain); break; }
+    }
     height: Math.min(layerView.contentHeight + 12, maxHeight)
     background: Rectangle { radius: 10; color: "#f0222222"; border.color: "#50565c" }
     contentItem: Item {
@@ -2578,7 +2584,7 @@ Item {
     modal: true
     anchors.centerIn: parent
     width: Math.min(parent ? parent.width - 40 : 400, 460)
-    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.48)"
+    title: (firstRun ? plugin.tl("Pen Sketch へようこそ", "Welcome to Pen Sketch") : plugin.tl("Pen Sketch 共通の設定", "Pen Sketch settings")) + " (v1.48.1)"
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     property bool firstRun: false   // 初めて使うときに出した場合 true
@@ -2725,7 +2731,7 @@ Item {
   Component.onCompleted: {
     iface.addItemToPluginsToolbar(menuButton);
     attachStateMachine();
-    log("Pen Sketch v1.48 loaded");
+    log("Pen Sketch v1.48.1 loaded");
     log("Left safe-area margin: " + leftSafeMargin + " (sceneLeftMargin=" + safe(function() { return mainWindow.sceneLeftMargin; }) + ")");
     refreshLanguage();
     initStore();
