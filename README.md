@@ -14,7 +14,7 @@ In QField, go to Settings → Plugins → "Install plugin from URL", enter the p
   https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip
   ```
 
-- <img src="images/vertex-tuner-icon.svg" width="32" alt=""> **Vertex Tuner** (version 2.25)
+- <img src="images/vertex-tuner-icon.svg" width="32" alt=""> **Vertex Tuner** (version 2.26)
 
   ```text
   https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip
@@ -31,7 +31,7 @@ Draw points, lines and polygons with a pen (or a finger) and save them as featur
 
 Tunes the vertices of the selected lines / polygons with a live preview: insert points along a Bezier curve through every vertex, thin out vertices, move, add and delete vertices (with snapping), or move, scale and rotate them together.
 
-- Version: 2.25
+- Version: 2.26
 - Details: [vertex-tuner](vertex-tuner/README.md)
 
 ## Sample projects

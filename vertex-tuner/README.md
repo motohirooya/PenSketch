@@ -61,7 +61,7 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 
    Thinning first and then inserting gives a smooth curve through fewer vertices. The preview follows the slider. Press "Run" to rewrite and save the selected features.
 4. **Log**
-   Long-press the button, or press "Log" in the panel. Useful for bug reports.
+   Long-press the toolbar button. Useful for bug reports.
 
 It cannot be used while QField is in edit mode (the button is grayed out and an open panel closes).
 
@@ -71,6 +71,7 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-28 v2.26 the Log button is gone from the panel (long-press the toolbar button to open the log)
 - 2026-12-28 v2.25 tab order is now Insert, Thin, Transform, Edit
 - 2026-12-26 v2.24 "↶ Undo" works in every tab (Reset in Transform is gone)
 - 2026-12-26 v2.23 after a provisional change, Insert and Thin start from "no change" (roundness 0%, thin 0 px)

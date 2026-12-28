@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.25
+// Version: 2.26
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -20,9 +20,9 @@
 //      vertex-tuner.zip の URL を入れる
 //   2. 地物を選択(複数選択。同じレイヤの地物だけ)
 //   3. ツールバーの Vertex Tuner のボタンを押すと画面下にパネルが出て、地図に曲線が
-//      プレビューされる。上部のタブで「挿入」「間引き」「編集」を選び、値を決めて(編集は頂点を動かして)「実行」
+//      プレビューされる。上部のタブで「挿入」「間引き」「変形」「編集」を選び、値を決めて(編集は頂点を動かして)「実行」
 //      (もう一度押すと閉じる)
-//   4. ボタン長押し、または設定画面の「ログ」でログを開く(不具合の報告用)
+//   4. ボタン長押しでログを開く(不具合の報告用)
 //   書き換えは QField の「元に戻す」で戻せる
 //
 // 前提:
@@ -76,6 +76,7 @@
 //   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
 //   2026-12-26 v2.24 「↶ 1つ戻る」をどのタブでも使える共通のボタンにした(スライダー・移動も1回分ずつ戻る)。
 //                    変形のリセットは外した。「ログ」は題名の右に移した。実行のログの数字を直した
+//   2026-12-28 v2.26 パネルの「ログ」を外した。ログはツールバーのボタンの長押しで開く
 //   2026-12-28 v2.25 タブの並びを 挿入・間引き・変形・編集 にした
 //   2026-12-26 v2.23 仮確定のあとに挿入・間引きへ移ったら、丸み 0%・間引き 0px(形を変えない値)から始める
 //   2026-12-26 v2.22 タブを移るとき、そのタブで値を動かした・変形したなら、その形を仮確定して次のタブの元にする。
@@ -137,7 +138,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.25 ---",
+            "--- Vertex Tuner v2.26 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1970,15 +1971,11 @@ Item {
         ColumnLayout {
             width: settingsPanel.availableWidth
             spacing: 6
-            RowLayout {
+            Label {
+                text: tl("頂点調整 v2.26", "Vertex Tuner v2.26") +
+                      (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
+                font.bold: true
                 Layout.fillWidth: true
-                Label {
-                    text: tl("頂点調整 v2.25", "Vertex Tuner v2.25") +
-                          (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
-                    font.bold: true
-                    Layout.fillWidth: true
-                }
-                PenButton { text: tl("ログ", "Log"); fontSize: 13; implicitHeight: 32; onClicked: logDialog.open() }
             }
             // モードの切り替え。選んだモードの項目だけを出す。
             // 中の「移動・追加・削除」などのボタンと見分けやすいよう、文字だけのタブにした(v2.9、比較画像の案 A)
@@ -2239,6 +2236,6 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.25 loaded");
+        log("Vertex Tuner v2.26 loaded");
     }
 }
