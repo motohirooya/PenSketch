@@ -1,7 +1,7 @@
 // ============================================================
 // 名称: Vertex Tuner (頂点調整)
 // Author: motohirooya
-// Version: 2.24
+// Version: 2.25
 // 対象: QField (iOS 最新版、iPad で確認)
 //
 // 概要:
@@ -76,6 +76,7 @@
 //   2026-12-25 v2.20 変形で、選択した地物をドラッグしてまとめて動かせる(地物から離れたところは今までどおり地図の操作)
 //   2026-12-26 v2.24 「↶ 1つ戻る」をどのタブでも使える共通のボタンにした(スライダー・移動も1回分ずつ戻る)。
 //                    変形のリセットは外した。「ログ」は題名の右に移した。実行のログの数字を直した
+//   2026-12-28 v2.25 タブの並びを 挿入・間引き・変形・編集 にした
 //   2026-12-26 v2.23 仮確定のあとに挿入・間引きへ移ったら、丸み 0%・間引き 0px(形を変えない値)から始める
 //   2026-12-26 v2.22 タブを移るとき、そのタブで値を動かした・変形したなら、その形を仮確定して次のタブの元にする。
 //                    保存は「実行」のときだけ(開いたときと形が変わった地物だけ)。仮確定は編集の「↶ 1つ戻る」で戻せる
@@ -136,7 +137,7 @@ Item {
         function g(fn) { try { var v = fn(); return (v === undefined || v === null || v === "") ? "n/a" : String(v); } catch (e) { return "n/a"; } }
         var rev = g(function() { return Qfield.gitRevision.substr(0, 7); });
         return [
-            "--- Vertex Tuner v2.24 ---",
+            "--- Vertex Tuner v2.25 ---",
             "OS: " + g(function() { return Qt.platform.os; }),
             "QField: " + g(function() { return Qfield.versionString; }) + " (" + g(function() { return Qfield.version; }) + ", " + rev + ")",
             "Qt: " + g(function() { return Qfield.qtVersion; }) + " / QGIS: " + g(function() { return Qfield.qgisVersion; }),
@@ -1972,7 +1973,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Label {
-                    text: tl("頂点調整 v2.24", "Vertex Tuner v2.24") +
+                    text: tl("頂点調整 v2.25", "Vertex Tuner v2.25") +
                           (plugin.previewSel ? "  (" + plugin.previewSel.features.length + tl(" 件)", ")") : "")
                     font.bold: true
                     Layout.fillWidth: true
@@ -1990,8 +1991,8 @@ Item {
                     spacing: 0
                     ModeTab { enabled: !plugin.pointSel; text: tl("挿入", "Insert"); selected: plugin.toolMode === "insert"; onClicked: plugin.switchMode("insert") }
                     ModeTab { enabled: !plugin.pointSel; text: tl("間引き", "Thin"); selected: plugin.toolMode === "thin"; onClicked: plugin.switchMode("thin") }
-                    ModeTab { text: tl("編集", "Edit"); selected: plugin.toolMode === "move"; onClicked: plugin.switchMode("move") }
                     ModeTab { text: tl("変形", "Transform"); selected: plugin.toolMode === "xform"; onClicked: plugin.switchMode("xform") }
+                    ModeTab { text: tl("編集", "Edit"); selected: plugin.toolMode === "move"; onClicked: plugin.switchMode("move") }
                 }
             }
             // モードごとの項目。StackLayout は高い方に合わせるので、切り替えてもパネルの大きさが変わらない(v2.5)
@@ -2238,6 +2239,6 @@ Item {
         initStore();
         iface.addItemToPluginsToolbar(tunerButton);
         attachStateMachine();
-        log("Vertex Tuner v2.24 loaded");
+        log("Vertex Tuner v2.25 loaded");
     }
 }
