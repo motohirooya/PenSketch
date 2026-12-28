@@ -14,7 +14,7 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
   https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/pen-sketch.zip
   ```
 
-- <img src="images/vertex-tuner-icon.svg" width="32" alt=""> **Vertex Tuner**(バージョン 2.24)
+- <img src="images/vertex-tuner-icon.svg" width="32" alt=""> **Vertex Tuner**(バージョン 2.26)
 
   ```text
   https://raw.githubusercontent.com/motohirooya/PenSketch/main/dist/vertex-tuner.zip
@@ -31,7 +31,7 @@ QField の 設定 → プラグイン →「URLからプラグインをインス
 
 選択したライン・ポリゴンの頂点を調整します。プレビューを見ながら、全頂点を通るベジェ曲線で点を挿入する、頂点を間引く、頂点を動かす・足す・消す(スナップ可)、まとめて移動・拡大縮小・回転ができます。
 
-- バージョン: 2.24
+- バージョン: 2.26
 - 説明: [vertex-tuner](vertex-tuner/README_ja.md)
 
 ## サンプルプロジェクト

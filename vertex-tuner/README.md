@@ -4,8 +4,8 @@ A QField app plugin that tunes the vertices of the selected lines / polygons. It
 
 - Insert: a Bezier curve through every original vertex. Unlike the standard smoothing, the vertices stay where they are; points on the curve are added between them.
 - Thin: removes vertices while keeping the shape.
-- Edit: move, add and delete vertices (with snapping).
 - Transform: move, scale and rotate the selected features together.
+- Edit: move, add and delete vertices (with snapping).
 
 Author: motohirooya / License: MIT
 
@@ -30,7 +30,7 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 2. **Press the button**
    Press the Vertex Tuner button (<img src="../images/vertex-tuner-icon.svg" width="24" alt="">) on the toolbar. A settings panel appears at the bottom and the curve is previewed on the map (resulting line and vertices in blue; while the panel is open, the original line turns translucent gray). You can move the map while the panel is open. Press the button again to close it.
 3. **Choose a mode and run**
-   Choose the "Insert", "Thin", "Edit" or "Transform" tab at the top of the panel.
+   Choose the "Insert", "Thin", "Transform" or "Edit" tab at the top of the panel.
 
    Insert (Bezier curve through the vertices):
    - Roundness: 0% = keep the original polyline, 100% = standard, 200% = bold (default 150%; too high makes it wavy)
@@ -39,6 +39,14 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
 
    Thin (only removes vertices; no curve):
    - Thin: removes vertices within this distance (0-20 px on screen, in 0.2 px steps up to 1 px) of the line. The ends are kept. 0 shows the original shape and vertices as they are (to check the source). Useful for hand-drawn lines with many vertices
+
+   Transform (scale and rotate):
+   - Drag a selected feature (near a line or point, inside a polygon) to move them all; elsewhere the map pans as usual
+   - Scale: 10-300%. Rotate: -180 to 180 degrees (clockwise is +)
+   - The base point is the centroid of all selected features (red cross): the area centroid if there are polygons, otherwise the length centroid of the lines, otherwise the mean of the points
+   - Scaling and rotation use the centroid after the move
+   - The panel always opens with no move, 100% and 0 degrees
+   - Works for points too
 
    Edit (move, add and delete vertices):
    - Choose "Move", "Add" or "Delete". Move: drag a vertex. Add: tap or drag a segment midpoint (hollow square). Delete: tap a vertex (red). Lines keep at least 2 points and polygons at least 3
@@ -51,17 +59,9 @@ In QField, open Settings → Plugins → "Install plugin from URL", enter the UR
    - Opening the panel turns off the Pen Sketch tool (so it does not take the vertex edits)
    - For points only Edit > Move is available (the rest is grayed out)
 
-   Transform (scale and rotate):
-   - Drag a selected feature (near a line or point, inside a polygon) to move them all; elsewhere the map pans as usual
-   - Scale: 10-300%. Rotate: -180 to 180 degrees (clockwise is +)
-   - The base point is the centroid of all selected features (red cross): the area centroid if there are polygons, otherwise the length centroid of the lines, otherwise the mean of the points
-   - Scaling and rotation use the centroid after the move
-   - The panel always opens with no move, 100% and 0 degrees
-   - Works for points too
-
    Thinning first and then inserting gives a smooth curve through fewer vertices. The preview follows the slider. Press "Run" to rewrite and save the selected features.
 4. **Log**
-   Long-press the button, or press "Log" in the panel. Useful for bug reports.
+   Long-press the toolbar button. Useful for bug reports.
 
 It cannot be used while QField is in edit mode (the button is grayed out and an open panel closes).
 
@@ -71,6 +71,8 @@ Markups (QField 4.4): markups can be selected and tuned like features. QField's 
 
 ## History
 
+- 2026-12-28 v2.26 the Log button is gone from the panel (long-press the toolbar button to open the log)
+- 2026-12-28 v2.25 tab order is now Insert, Thin, Transform, Edit
 - 2026-12-26 v2.24 "↶ Undo" works in every tab (Reset in Transform is gone)
 - 2026-12-26 v2.23 after a provisional change, Insert and Thin start from "no change" (roundness 0%, thin 0 px)
 - 2026-12-26 v2.22 switching tabs keeps the changes made in the tab as the base for the next tab (saved only on Run)
